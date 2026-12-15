@@ -1,0 +1,817 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NeoCompactJr: 3D viewer</title>
+<meta name="description" content="Spin, zoom and explode an early design of the NeoCompactJr, a lightweight panel-built camper based on the 1971-72 Compact Jr.">
+<meta property="og:title" content="NeoCompactJr: early design in 3D">
+<meta property="og:description" content="Spin it, raise the pop-top, explode the panels. A lightweight panel-built camper based on the 1971-72 Compact Jr.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://mrbrianbray.github.io/neocompactjr/preview.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:url" content="https://mrbrianbray.github.io/neocompactjr/">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#dfe3e6;font:13px/1.4 system-ui,"Segoe UI",sans-serif;color:#1d2328}
+#c{display:block;width:100%;height:100%;outline:none}
+#ui{position:absolute;top:12px;left:12px;background:rgba(255,255,255,.93);border-radius:10px;padding:12px 14px;box-shadow:0 2px 12px rgba(0,0,0,.15);width:236px}
+h1{font-size:15px;margin:0 0 2px}
+.sub{color:#5b6670;font-size:12px;margin-bottom:8px}
+.sec{font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#5b6670;margin:10px 0 5px}
+.row{display:flex;flex-wrap:wrap;gap:5px}
+button{font:inherit;font-size:12px;padding:4px 8px;border:1px solid #b8c0c7;background:#f6f7f8;border-radius:6px;cursor:pointer;color:inherit}
+button:hover{background:#e7ebee}
+button.on{background:#2f5d7c;color:#fff;border-color:#2f5d7c}
+label{display:flex;align-items:center;gap:6px;margin:3px 0;cursor:pointer}
+table{border-collapse:collapse;width:100%;font-size:12px}
+td{padding:1px 0} td+td{text-align:right;font-variant-numeric:tabular-nums}
+#err{position:absolute;inset:0;display:none;align-items:center;justify-content:center;font-size:15px;padding:40px;text-align:center}
+#ui{max-height:calc(100vh - 24px);overflow:auto;box-sizing:border-box}
+label.rng{display:grid;grid-template-columns:84px 1fr 48px;gap:6px}
+label.rng input{width:100%} label.rng span{text-align:right;font-variant-numeric:tabular-nums;font-size:12px}
+#hint{position:absolute;bottom:10px;right:12px;color:#5b6670;font-size:12px;pointer-events:none}
+#tog{display:none;position:absolute;top:12px;left:12px;z-index:5;padding:7px 12px;font-size:14px;box-shadow:0 2px 10px rgba(0,0,0,.15);background:#fff}
+.note{color:#5b6670;font-size:11.5px;margin-top:6px}
+details{margin-top:6px;font-size:12px} summary{cursor:pointer;color:#2f5d7c}
+details ul{margin:4px 0 0;padding-left:16px;color:#3a444c} details li{margin:2px 0}
+td.w{font-weight:600}
+#ui{width:280px} #ui td+td{white-space:nowrap;padding-left:8px}
+@media (max-width:640px){#tog{display:block} #ui{top:56px;width:min(300px,calc(100vw - 24px))} #ui.closed{display:none} #hint{left:12px;right:12px;text-align:center} #ui:not(.closed) ~ #hint{display:none}}
+</style>
+</head>
+<body>
+<canvas id="c" tabindex="0"></canvas>
+<button id="tog">Controls &amp; specs</button>
+<div id="ui">
+  <h1>NeoCompactJr</h1>
+  <div class="sub">Early design: a lightweight panel-built camper based on the 1971–72 Compact Jr</div>
+  <div class="sec">Views</div>
+  <div class="row" id="views">
+    <button data-v="front">Front</button>
+    <button data-v="side">Curb side</button>
+    <button data-v="road">Road side</button>
+    <button data-v="rear">Rear</button>
+    <button data-v="top">Top</button>
+    <button data-v="iso" class="on">3/4 rear</button>
+    <button data-v="isoF">3/4 front</button>
+  </div>
+
+  <div class="sec">Display</div>
+  <label><input type="checkbox" id="roof" checked> Pop-top raised</label>
+  <label><input type="checkbox" id="explode"> Exploded view (panels)</label>
+  <label><input type="checkbox" id="sep"> Pull rear piece off</label>
+  <label><input type="checkbox" id="cut"> Cut the pop-top to show the panel layers</label>
+  <label><input type="checkbox" id="ortho"> Blueprint camera (no perspective)</label>
+  <label><input type="checkbox" id="wire"> Wireframe</label>
+  <input type="checkbox" id="xray" hidden>
+
+  <div class="sec">Spec sheet</div>
+  <table>
+    <tr><td>Body length</td><td>10′ 0″</td></tr>
+    <tr><td>Overall length (with tongue)</td><td>13′ 0″</td></tr>
+    <tr><td>Overall width</td><td id="mw">–</td></tr>
+    <tr><td>Height, pop-top down</td><td id="hLo">–</td></tr>
+    <tr><td>Height, pop-top up</td><td id="hHi">–</td></tr>
+    <tr><td>Pop-top lid</td><td>8′ × 2′</td></tr>
+    <tr><td>Wheels</td><td>13″, single axle</td></tr>
+    <tr><td>Body</td><td>Foam-core panels</td></tr>
+    <tr><td>Dry weight (estimate)</td><td class="w">about 1,000 lb</td></tr>
+  </table>
+  <details><summary>How the weight was estimated</summary>
+    <ul>
+      <li>Body and pop-top panels: about 280 sq ft, measured from the model.</li>
+      <li>Panel build assumed: 1″ foam core (2 lb/cu ft) with a 1.5 mm fiberglass skin on each side, about 1.3 lb per sq ft. Shell with joints and trim: about 400 lb.</li>
+      <li>Steel frame, axle, wheels, coupler and jack: about 300 lb.</li>
+      <li>Door, windows, roof vent and pop-top canvas: about 80 lb.</li>
+      <li>Basic interior (cabinets, cushions, stove, sink, ice box, empty water tank, wiring): about 200 lb.</li>
+      <li>Likely range 850 to 1,100 lb, with empty tanks and no battery or propane. The original Compact Jr was listed at 975 lb.</li>
+    </ul>
+  </details>
+  <div class="note">Early concept. Sizes and weights will change as the design develops.<br><b>Design update 1</b> · 15 Dec 2026</div>
+</div>
+<div id="hint">Drag to spin · scroll or pinch to zoom · right-drag or two fingers to pan</div>
+<div id="err"></div>
+<script>
+(function(){const u=document.getElementById('ui'),t=document.getElementById('tog'); if(innerWidth<=640) u.classList.add('closed'); t.addEventListener('click',()=>u.classList.toggle('closed'));})();
+</script>
+<script>
+(function(){
+if(!window.THREE || !THREE.OrbitControls){
+  const e=document.getElementById('err'); e.style.display='flex';
+  e.textContent='The 3D view needs the three.js library from the internet, which did not load. Check your connection and reload.';
+  return;
+}
+
+/* ---------------- Shape definition (all units: inches) ----------------
+   x = along length (+x toward tongue/front), y = up, z = width (+z = curb side)
+   The shell is built from horizontal slices. In plan, each slice has sides
+   that bulge outward front-to-back (widest 36" back from the front, 12"
+   narrower at the front and rear ends), flat end faces, and rounded
+   corners. Sides are vertical above the waist crease and tuck inward below
+   it; the roof and floor edges are filleted.                              */
+const YB=15, YT=74, YS=42;          // body bottom, roof, waist crease
+// No compound curves: every panel bends in one direction only, so it can be formed from flat sheet.
+//  - walls above the crease are vertical (curved in plan only)
+//  - walls below the crease lean in at a constant rate (no end tuck), so they stay single-curved
+//  - roof is crowned front-to-back only and flat side-to-side
+//  - no rounded roof or floor edges (a radius swept along a curved edge is compound)
+const HW_S=36, HW_T=36, HW_B=32.5;  // half-width at the widest point: crease / roof / floor
+const XF=60, XR=60;                 // front / rear end at crease (120" body)
+const FT=0, RT=0;                // how far the ends tuck in at the floor
+const RF=14, RR=8;                  // plan-view corner radius, front / rear
+const R_TOP=0, R_BOT=0;          // roof-edge and floor-edge fillets
+const BULGE_X=XF-36;                // widest point: 36" back from the front
+const BULGE_DROP=6;                 // each side comes in 6" at the ends -> 12" narrower overall
+const AXLE_X=-5, TIRE_R=12.5, TIRE_W=6.5, TRACK=60;
+const LIFT_MAX=12;                  // pop-top lift: 78" -> 90"
+const POP_L=96, POP_W=24;           // pop-top lid: 8' long x 24" wide
+const ROOF_X=-XR+6+POP_L/2;         // lid rear edge 6" in from the back of the body, centred side to side
+const JOINT_GAP=1;                  // rear piece joins the body this far behind the pop-top
+const X_JOINT=ROOF_X-POP_L/2-JOINT_GAP;  // = -55": rear piece is the last 5" of the body
+const WIDTH_MAX=73;                 // overall width limit, trim and side panel included
+const TRIM_OFF=.1, TRIM_R=.45;      // waist trim: gap off the body + tube radius
+const TRIM_PROUD=TRIM_OFF+TRIM_R;   // how far the trim stands off each side
+
+// side bulge: smooth parabola on each side of the widest point (zero slope at the peak)
+function drop(x){const t=x>=BULGE_X?(x-BULGE_X)/(XF-BULGE_X):(BULGE_X-x)/(BULGE_X+XR); return BULGE_DROP*t*t;}
+function dDrop(x){return x>=BULGE_X? 2*BULGE_DROP*(x-BULGE_X)/Math.pow(XF-BULGE_X,2) : -2*BULGE_DROP*(BULGE_X-x)/Math.pow(BULGE_X+XR,2);}
+// roof crown: same parabola as the side bulge, tallest where the body is widest, 0 at the ends.
+// Walls below the waist crease are untouched; above it the lift blends in up to the roof.
+const ROOF_RISE=6;
+function rise(x){const t=x>=BULGE_X?(x-BULGE_X)/(XF-BULGE_X):(BULGE_X-x)/(BULGE_X+XR); return ROOF_RISE*Math.max(0,1-t*t);}
+function riseD(x){if(rise(x)<=0) return 0; return x>=BULGE_X? -2*ROOF_RISE*(x-BULGE_X)/Math.pow(XF-BULGE_X,2) : 2*ROOF_RISE*(BULGE_X-x)/Math.pow(BULGE_X+XR,2);}
+function warpY(x,y){return y<=YS?y:y+rise(x)*Math.min(1,(y-YS)/(YT-YS));}
+function slice(y){
+  if(y<YB-1e-6||y>YT+1e-6) return null;
+  const up=y>=YS;
+  let hw=up? HW_S-(y-YS)/(YT-YS)*(HW_S-HW_T) : HW_B+(y-YB)/(YS-YB)*(HW_S-HW_B);
+  let xf=up? XF : XF-(YS-y)/(YS-YB)*FT;
+  let xr=up? -XR : -XR+(YS-y)/(YS-YB)*RT;
+  let ins=0;
+  if(y>YT-R_TOP){const d=y-(YT-R_TOP); ins=R_TOP-Math.sqrt(Math.max(0,R_TOP*R_TOP-d*d));}
+  else if(y<YB+R_BOT){const d=(YB+R_BOT)-y; ins=R_BOT-Math.sqrt(Math.max(0,R_BOT*R_BOT-d*d));}
+  return {hw:hw-ins, xf:xf-ins, xr:xr+ins, rf:Math.max(.5,RF-ins), rr:Math.max(.5,RR-ins)};
+}
+// Plan outline of one slice as a closed polyline, +z half first (front face -> curb side -> rear face),
+// then mirrored for the road side. Same point count for every slice so they loft cleanly.
+const NF=8, NC=32, NSD=64;   // 32 points per corner arc keeps the facet error under 0.003"
+const outlineCache=new Map();
+function outline(y){const key=Math.round(y*40); if(outlineCache.has(key)) return outlineCache.get(key);
+  const s=slice(y); if(!s){outlineCache.set(key,null); return null;}
+  const g=x=>s.hw-drop(x), gp=x=>-dDrop(x);
+  // corner arc tangent to the end face and to the curved side
+  function corner(xe,r,sg){const cx=xe-sg*r; let lo=sg>0?cx-r:xe, hi=sg>0?xe:cx+r;
+    const f=xt=>{const d=gp(xt),N=Math.hypot(1,d); return xt+r*d/N-cx;};
+    for(let i=0;i<40;i++){const m=(lo+hi)/2; if(f(m)<0) lo=m; else hi=m;}
+    const xt=(lo+hi)/2, d=gp(xt), N=Math.hypot(1,d), zc=g(xt)-r/N;
+    return {cx,zc,xt,a:Math.atan2(g(xt)-zc,xt-cx)};}
+  const F=corner(s.xf,s.rf,1), R=corner(s.xr,s.rr,-1), H=[];
+  for(let i=0;i<NF;i++) H.push([s.xf,F.zc*i/NF]);
+  for(let i=0;i<NC;i++){const a=F.a*i/NC; H.push([F.cx+s.rf*Math.cos(a),F.zc+s.rf*Math.sin(a)]);}
+  for(let i=0;i<NSD;i++){const x=F.xt+(R.xt-F.xt)*i/NSD; H.push([x,g(x)]);}
+  for(let i=0;i<NC;i++){const a=R.a+(Math.PI-R.a)*i/NC; H.push([R.cx+s.rr*Math.cos(a),R.zc+s.rr*Math.sin(a)]);}
+  for(let i=0;i<NF;i++) H.push([s.xr,R.zc*(1-i/NF)]);
+  const P=H.concat([[s.xr,0]], H.slice(1).reverse().map(p=>[p[0],-p[1]]));
+  outlineCache.set(key,P); return P;}
+function inside(x,y,z){const P=outline(y); if(!P) return 2; let c=false;
+  for(let i=0,j=P.length-1;i<P.length;j=i++){const [xi,zi]=P[i],[xj,zj]=P[j];
+    if((zi>z)!==(zj>z) && x<(xj-xi)*(z-zi)/(zj-zi)+xi) c=!c;}
+  return c?0:2;}
+function sideZ(x,y){const P=outline(y); if(!P) return 0; let best=0;
+  for(let i=0,j=P.length-1;i<P.length;j=i++){const [xi,zi]=P[i],[xj,zj]=P[j];
+    if((xi>=x)!==(xj>=x)){const z=zi+(zj-zi)*(x-xi)/(xj-xi); if(z>best) best=z;}}
+  return best;}
+function endX(z,y,sg){const P=outline(y); if(!P) return 0; let best=null;
+  for(let i=0,j=P.length-1;i<P.length;j=i++){const [xi,zi]=P[i],[xj,zj]=P[j];
+    if((zi>=z)!==(zj>=z)){const x=xi+(xj-xi)*(z-zi)/(zj-zi); if(best===null||sg*x>sg*best) best=x;}}
+  return best===null?0:best;}
+function ringR(y,phi){const c=Math.cos(phi),s=Math.sin(phi); let lo=0,hi=90;
+  for(let i=0;i<32;i++){const m=(lo+hi)/2; if(inside(m*c,y,m*s)<1) lo=m; else hi=m;} return lo;}
+const pw=(v,e)=>Math.sign(v)*Math.pow(Math.abs(v),e);
+
+/* ---------------- Renderer / scene ---------------- */
+const canvas=document.getElementById('c');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0xdfe3e6);
+
+scene.add(new THREE.HemisphereLight(0xffffff,0x8d8a80,0.55));
+const sun=new THREE.DirectionalLight(0xffffff,0.6);
+sun.position.set(140,220,160); sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048); sun.shadow.bias=-0.0005; sun.shadow.normalBias=0.4;
+Object.assign(sun.shadow.camera,{left:-150,right:150,top:150,bottom:-150,near:10,far:600});
+scene.add(sun);
+const fill=new THREE.DirectionalLight(0xffffff,0.3); fill.position.set(-160,90,-120); scene.add(fill);
+
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(2000,2000),new THREE.MeshStandardMaterial({color:0xd3d7da,roughness:1}));
+ground.rotation.x=-Math.PI/2; ground.receiveShadow=true; scene.add(ground);
+const grid=new THREE.GridHelper(480,40,0xb3b9be,0xc4c9cd); grid.position.y=0.05; scene.add(grid); // 12" squares
+
+const root=new THREE.Group(); scene.add(root);
+
+/* ---------------- Materials ---------------- */
+const allMats=[];
+function mat(color,o){const m=new THREE.MeshStandardMaterial(Object.assign({color,roughness:.5,metalness:0},o||{})); allMats.push(m); return m;}
+function decal(color,o){return mat(color,Object.assign({side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2},o||{}));}
+const M_BODY=mat(0xeee4c6,{roughness:.42,side:THREE.DoubleSide});
+const M_CAP=mat(0xe9e0c4,{roughness:.55});
+const M_CANVAS=mat(0x5f605c,{roughness:.95,side:THREE.DoubleSide});
+const M_ALU=decal(0xc5c9cd,{roughness:.35,metalness:.4});
+const M_ALU_S=mat(0xc5c9cd,{roughness:.35,metalness:.4});
+const M_GLASS=decal(0x3b4754,{roughness:.15});
+const M_SCREEN=decal(0x4b4f52,{roughness:.9});
+const M_DOOR=decal(0xece2c3,{roughness:.45});
+const M_BROWN=decal(0x4a3728,{roughness:.6});
+const M_BROWN2=decal(0x6e5238,{roughness:.6});
+const M_RED=decal(0xa3201c,{roughness:.3});
+const M_AMBER=decal(0xe08a1e,{roughness:.3});
+const M_PLATE=decal(0xf4f4f0,{roughness:.6});
+const M_HOOD=decal(0xe6dcbd,{roughness:.45});
+const M_DARK=decal(0x1d1f21,{roughness:.9});
+const M_TIRE=mat(0x1f2022,{roughness:.9});
+const M_STEEL=mat(0x2b2e31,{roughness:.6,metalness:.3});
+const M_BELT=mat(0xd9d0b3,{roughness:.4});
+
+function add(m,parent){m.castShadow=true; m.receiveShadow=true; (parent||root).add(m); return m;}
+function meshFrom(pos,idx,material){const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); g.setIndex(idx); g.computeVertexNormals();
+  return new THREE.Mesh(g,material);}
+
+/* ---------------- Body shell (main body + separate rear piece) ---------------- */
+const rearPiece=new THREE.Group(); root.add(rearPiece);   // everything behind the joint
+let decalParent=root;                                     // where surface decals get attached
+let seam;
+// clip a triangle to one side of the joint plane x = X_JOINT (side +1 = body, -1 = rear piece)
+function clipTri(t,side){const out=[], inn=p=>side*(p[0]-X_JOINT)>=-1e-9;
+  for(let i=0;i<3;i++){const a=t[i],b=t[(i+1)%3], ia=inn(a), ib=inn(b);
+    if(ia) out.push(a);
+    if(ia!==ib){const s=(X_JOINT-a[0])/(b[0]-a[0]); out.push([X_JOINT,a[1]+(b[1]-a[1])*s,a[2]+(b[2]-a[2])*s]);}}
+  const tris=[]; for(let i=1;i+1<out.length;i++) tris.push(out[0],out[i],out[i+1]); return tris;}
+function splitAdd(pos,idx,material,bodyParent,rearParent){const parts={body:[],rear:[]};
+  for(let i=0;i<idx.length;i+=3){const t=[0,1,2].map(k=>{const j=idx[i+k]*3; return [pos[j],pos[j+1],pos[j+2]];});
+    clipTri(t,1).forEach(p=>parts.body.push(...p)); clipTri(t,-1).forEach(p=>parts.rear.push(...p));}
+  [['body',bodyParent||root],['rear',rearParent||rearPiece]].forEach(([k,parent])=>{if(!parts[k].length) return;
+    const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(parts[k],3));
+    add(new THREE.Mesh(mergeSmooth(g),material),parent);});}
+
+/* ---- SIP shell geometry ----
+   The outside of the shell (depth 0) is the body surface. A surface at depth d inside the panel is found by
+   offsetting square to the panel:
+     walls : plan outline moved inward along its normal by d (x 1/cos of the wall lean below the crease)
+     roof  : moved down along the crown normal: y = roof(x) - d*sqrt(1+roof'(x)^2)
+     floor : moved up by d                                                                              */
+const SHELL_YS=(()=>{const ys=[];
+  if(R_BOT>0) for(let i=0;i<=8;i++) ys.push(YB+R_BOT-R_BOT*Math.cos(Math.PI/2*i/8)); else ys.push(YB);
+  for(let y=YB+R_BOT+1.5;y<YT-R_TOP-.01;y+=1.5) ys.push(y);
+  ys.push(YS); ys.sort((a,b)=>a-b);
+  if(R_TOP>0) for(let i=1;i<=8;i++) ys.push(YT-R_TOP+R_TOP*Math.sin(Math.PI/2*i/8)); else ys.push(YT);
+  return ys;})();
+const WALL_LEAN=(HW_S-HW_B)/(YS-YB);           // sides lean in below the crease (in per in)
+const roofN=x=>Math.hypot(1,riseD(x));
+const roofY=(x,d)=>warpY(x,YT)-d*roofN(x);
+const offCache=new Map();
+function offsetOutline(y,d){if(d<=0) return outline(y); const key=Math.round(y*40)+':'+d.toFixed(5);
+  if(offCache.has(key)) return offCache.get(key);
+  const P=outline(y), n=P.length, s=y<YS?WALL_LEAN:0, Q=[];
+  for(let i=0;i<n;i++){const a=P[(i-1+n)%n], b=P[(i+1)%n], tx=b[0]-a[0], tz=b[1]-a[1], L=Math.hypot(tx,tz)||1;
+    const nx=tz/L, nz=-tx/L, k=Math.hypot(1,s*nz); Q.push([P[i][0]-nx*d*k, P[i][1]-nz*d*k]);}
+  offCache.set(key,Q); return Q;}
+// walls / floor / roof of the closed shell surface at depth d, as {pos,idx} lists
+function shellParts(d){const out=[], ys=SHELL_YS, K=ys.length; let N=0;
+  {const pos=[],idx=[];
+   ys.forEach((y,k)=>{const P=offsetOutline(y,d); N=P.length;
+     P.forEach(q=>{const x=q[0], yw=k===0?YB+d:(k===K-1?roofY(x,d):warpY(x,y)); pos.push(x,yw,q[1]);});});
+   for(let k=0;k<K-1;k++)for(let i=0;i<N;i++){const a=k*N+i,b=k*N+(i+1)%N,c=a+N,e=b+N; idx.push(a,c,b,b,c,e);}
+   out.push({pos,idx});}
+  const sb=slice(YB), st=slice(YT);
+  {const bot=offsetOutline(YB,d), pos=[],idx=[]; bot.forEach(q=>pos.push(q[0],YB+d,q[1])); pos.push((sb.xf+sb.xr)/2,YB+d,0);
+   for(let i=0;i<N;i++) idx.push(N,i,(i+1)%N); out.push({pos,idx});}
+  {const top=offsetOutline(YT,d), cx=(st.xf+st.xr)/2, NR=12, pos=[],idx=[];
+   for(let j=0;j<=NR;j++){const s=1-j/NR; top.forEach(q=>{const x=cx+(q[0]-cx)*s; pos.push(x,roofY(x,d),q[1]*s);});}
+   for(let j=0;j<NR;j++)for(let i=0;i<N;i++){const a=j*N+i,b=j*N+(i+1)%N,c=a+N,e=b+N; idx.push(c,b,a,c,e,b);}
+   out.push({pos,idx});}
+  return out;}
+// z where a plan polyline crosses x = X on the +z side
+function polyZ(P,X){let best=0; for(let i=0,j=P.length-1;i<P.length;j=i++){const [xi,zi]=P[i],[xj,zj]=P[j];
+  if((xi>=X)!==(xj>=X)){const z=zi+(zj-zi)*(X-xi)/(xj-xi); if(z>best) best=z;}} return best;}
+// closed outline of the depth-d surface cut by the joint plane x = X_JOINT, as [z,y] points.
+// Same point count for every d, so layer rings can be filled between them.
+function jointLoop(d){const X=X_JOINT, yb=YB+d, yt=roofY(X,d), zAt=y=>polyZ(offsetOutline(Math.min(Math.max(y,YB),YT),d),X);
+  const nF=12,nW=60,nR=24,p=[], zb=zAt(yb), zt=zAt(yt);
+  for(let i=0;i<nF;i++) p.push([zb*i/nF,yb]);
+  for(let i=0;i<nW;i++){let y=yb+(yt-yb)*i/nW; p.push([i===0?zb:zAt(y),y]);}
+  for(let i=0;i<nR;i++) p.push([zt-2*zt*i/nR,yt]);
+  for(let i=0;i<nW;i++){const y=yt-(yt-yb)*i/nW; p.push([i===0?-zt:-zAt(y),y]);}
+  for(let i=0;i<nF;i++) p.push([-zb+zb*i/nF,yb]);
+  return p;}
+
+// Exact corner points of the depth-d section at the joint (the section is straight-sided: lean-in
+// below the crease, vertical above, flat floor and flat roof across). Returns the +z half, bottom to top.
+function jointCorners(d){const X=X_JOINT, zAt=y=>polyZ(offsetOutline(Math.min(Math.max(y,YB),YT),d),X);
+  const yb=YB+d, z1=zAt(yb), y2=YS-3, z2=zAt(y2), m=(z2-z1)/(y2-yb), zUp=zAt(YS+3);
+  const yc=m>1e-9? yb+(zUp-z1)/m : YS;
+  return [[z1,yb],[zUp,yc],[zUp,roofY(X,d)]];}
+
+(function(){const ys=SHELL_YS;
+  shellParts(0).forEach(s=>splitAdd(s.pos,s.idx,M_BODY));   // outside surface (outer skin face)
+  // joint line: a thin dark bead around the shell where the rear piece meets the body
+  {const X=X_JOINT, pts=[], zB=sideZ(X,YB), zT=sideZ(X,YT), yTop=warpY(X,YT), wallYs=ys.filter(y=>y>YB&&y<YT);
+   pts.push([0,YB,0],[zB,YB,0]); wallYs.forEach(y=>pts.push([sideZ(X,y),warpY(X,y),0])); pts.push([zT,yTop,0],[-zT,yTop,0]);
+   wallYs.slice().reverse().forEach(y=>pts.push([-sideZ(X,y),warpY(X,y),0])); pts.push([-zB,YB,0],[0,YB,0]);
+   const path=new THREE.CurvePath(); for(let i=0;i+1<pts.length;i++) path.add(new THREE.LineCurve3(new THREE.Vector3(X,pts[i][1],pts[i][0]),new THREE.Vector3(X,pts[i+1][1],pts[i+1][0])));
+   seam=add(new THREE.Mesh(new THREE.TubeGeometry(path,pts.length*3,.16,6,false),mat(0x3a332b,{roughness:.8})));}
+})();
+
+/* ---------------- Surface-following decals ---------------- */
+const sideMap=sd=>(u,v,off)=>new THREE.Vector3(u,v,sd*(sideZ(u,v)+off));
+const endMap=sg=>(u,v,off)=>new THREE.Vector3(endX(u,v,sg)+sg*off,v,u);
+function patch(map,cu,cv,hu,hv,material,o){o=Object.assign({n:8,r0:0,r1:1,off:.15,nr:6,nt:96},o||{});
+  const pos=[],idx=[];
+  for(let ir=0;ir<=o.nr;ir++){const r=o.r0+(o.r1-o.r0)*ir/o.nr;
+    for(let it=0;it<o.nt;it++){const th=2*Math.PI*it/o.nt;
+      const p=map(cu+hu*r*pw(Math.cos(th),2/o.n), cv+hv*r*pw(Math.sin(th),2/o.n), o.off); pos.push(p.x,warpY(p.x,p.y),p.z);}}
+  for(let ir=0;ir<o.nr;ir++)for(let it=0;it<o.nt;it++){const a=ir*o.nt+it,b=ir*o.nt+(it+1)%o.nt; idx.push(a,b,a+o.nt,b,b+o.nt,a+o.nt);}
+  const m=meshFrom(pos,idx,material); m.receiveShadow=true; decalParent.add(m); return m;}
+// stripe along a side with angled ends
+function stripe(sd,x0,x1,y0,y1,slant,material){const NU=80,pos=[],idx=[];
+  for(let i=0;i<=NU;i++)for(let k=0;k<=1;k++){const y=k?y1:y0, t=i/NU;
+    const xa=x0+(k?slant:0), xb=x1+(k?slant:0), x=xa+(xb-xa)*t; const p=sideMap(sd)(x,y,.12); pos.push(p.x,p.y,p.z);}
+  for(let i=0;i<NU;i++){const a=i*2; idx.push(a,a+2,a+1,a+2,a+3,a+1);}
+  const m=meshFrom(pos,idx,material); root.add(m); return m;}
+function windowUnit(map,cu,cv,hu,hv,o){o=o||{};
+  patch(map,cu,cv,hu,hv,M_GLASS,{off:.12,n:o.n||10});
+  patch(map,cu,cv,hu,hv,M_ALU,{off:.25,n:o.n||10,r0:.9,r1:1.07});
+  if(o.split!==undefined) patch(map,cu+o.split,cv,.7,hv*.95,M_ALU,{off:.28,n:20});
+}
+function logoTexture(color){const c=document.createElement('canvas'); c.width=512; c.height=160; const g=c.getContext('2d');
+  g.fillStyle=color; g.font='italic 600 92px Georgia, serif'; g.textBaseline='middle'; g.fillText('Compact',20,70);
+  g.font='italic 600 46px Georgia, serif'; g.fillText('JR',300,128);
+  g.lineWidth=7; g.strokeStyle=color; g.beginPath(); g.moveTo(385,70); g.lineTo(490,70); g.moveTo(470,55); g.lineTo(492,70); g.lineTo(470,85); g.stroke();
+  const t=new THREE.CanvasTexture(c); t.anisotropy=4; return t;}
+const LOGO=new THREE.MeshBasicMaterial({map:logoTexture('#6a4a2c'),transparent:true,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3});
+// apply the roof crown to an already-built object (vertices are moved in world space)
+function warpObject(obj){obj.updateMatrixWorld(true); const v=new THREE.Vector3();
+  obj.traverse(m=>{if(!m.isMesh) return; const inv=new THREE.Matrix4().copy(m.matrixWorld).invert(), p=m.geometry.attributes.position;
+    for(let i=0;i<p.count;i++){v.fromBufferAttribute(p,i).applyMatrix4(m.matrixWorld); v.y=warpY(v.x,v.y); v.applyMatrix4(inv); p.setXYZ(i,v.x,v.y,v.z);}
+    p.needsUpdate=true; m.geometry.computeVertexNormals(); m.geometry.computeBoundingSphere();});}
+// split triangles until no edge is longer than maxLen, so flat parts can be bent smoothly
+function subdivide(geom,maxLen){const src=geom.toNonIndexed().attributes.position.array, out=[], st=[];
+  for(let i=0;i<src.length;i+=9) st.push(Array.prototype.slice.call(src,i,i+9));
+  while(st.length){const t=st.pop(); let best=-1,bl=0;
+    for(let e=0;e<3;e++){const a=e*3,b=((e+1)%3)*3, l=Math.hypot(t[a]-t[b],t[a+1]-t[b+1],t[a+2]-t[b+2]); if(l>bl){bl=l;best=e;}}
+    if(bl<=maxLen){for(let k=0;k<9;k++) out.push(t[k]); continue;}
+    const a=best*3,b=((best+1)%3)*3,c=((best+2)%3)*3, A=t.slice(a,a+3),B=t.slice(b,b+3),C=t.slice(c,c+3), M=[0,1,2].map(k=>(A[k]+B[k])/2);
+    st.push(A.concat(M,C), M.concat(B,C));}
+  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(out,3)); return g;}
+function mergeSmooth(g){const p=g.attributes.position, map=new Map(), pos=[], idx=[];
+  for(let i=0;i<p.count;i++){const key=[p.getX(i),p.getY(i),p.getZ(i)].map(n=>Math.round(n*1000)).join(',');
+    let j=map.get(key); if(j===undefined){j=pos.length/3; map.set(key,j); pos.push(p.getX(i),p.getY(i),p.getZ(i));} idx.push(j);}
+  const r=new THREE.BufferGeometry(); r.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); r.setIndex(idx); r.computeVertexNormals(); return r;}
+function logo(x,y,z,rotY,w){const m=new THREE.Mesh(new THREE.PlaneGeometry(w,w*160/512),LOGO); m.position.set(x,y,z); m.rotation.y=rotY; decalParent.add(m); return m;}
+
+const S1=sideMap(1), S2=sideMap(-1), RE=endMap(-1), FR=endMap(1);
+
+// waist crease molding, all the way round
+(function(){const pts=[]; for(let i=0;i<240;i++){const phi=2*Math.PI*i/240, r=ringR(YS,phi)+TRIM_OFF; pts.push(new THREE.Vector3(r*Math.cos(phi),YS,r*Math.sin(phi)));}
+  add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts,true),480,TRIM_R,6,true),M_BELT));})();
+
+// twin pin-stripes on both sides (not on the ends)
+[1,-1].forEach(sd=>{stripe(sd,-54,50,38.6,40.4,1.5,M_BROWN); stripe(sd,-54,50,36.4,37.4,1.5,M_BROWN2);});
+
+/* ---- Curb side (+z): window toward the front, vent/storage housing over the axle ---- */
+windowUnit(S1,25,57,18,9.5,{split:0});
+patch(S1,44,26,6,4.5,M_ALU,{r0:.86,r1:1,n:10});
+patch(S1,44,26,5.2,3.8,M_HOOD,{n:10});
+(function(){const g=new THREE.Group(); root.add(g);
+  // outer face is capped so trim on the road side + this panel (louvres included) stay within WIDTH_MAX
+  const MAX_PROUD=WIDTH_MAX-2*HW_S-TRIM_PROUD, zOut=HW_S+MAX_PROUD-.3;
+  const w=22,x=-13,y0=YS+.5,y1=76,zIn=30,h=y1-y0;
+  const sh=new THREE.Shape(), r=3, x0=-w/2;
+  sh.moveTo(x0+r,0); sh.lineTo(x0+w-r,0); sh.quadraticCurveTo(x0+w,0,x0+w,r);
+  sh.lineTo(x0+w,h-6); sh.quadraticCurveTo(x0+w,h,x0+w-6,h); sh.lineTo(x0+6,h); sh.quadraticCurveTo(x0,h,x0,h-6);
+  sh.lineTo(x0,r); sh.quadraticCurveTo(x0,0,x0+r,0);
+  const geo=new THREE.ExtrudeGeometry(sh,{depth:zOut-zIn,bevelEnabled:false,curveSegments:10}); // square edges: no compound curves
+  const m=add(new THREE.Mesh(geo,M_BODY),g); m.position.set(x,y0,zIn);
+  const frame=add(new THREE.Mesh(new THREE.BoxGeometry(18,12.5,.4),M_ALU_S),g); frame.position.set(x,y0+8,zOut);
+  for(let c=0;c<3;c++)for(let s=0;s<7;s++){const lv=add(new THREE.Mesh(new THREE.BoxGeometry(4.8,.55,.5),mat(0xdcdcd6)),g);
+    lv.position.set(x-5.8+c*5.8,y0+3+s*1.6,zOut-.1); lv.rotation.x=-.5;}
+  const seam=add(new THREE.Mesh(new THREE.BoxGeometry(w-1,.35,.3),M_STEEL),g); seam.position.set(x,y0+16,zOut+.05);
+  g.add(logo(x,y0+23,zOut+.08,0,15));
+  warpObject(g);   // panel top rises with the roof crown
+})();
+
+/* ---- Road side (-z): one large sliding window, name plate, small hatch ---- */
+windowUnit(S2,19,57,23,10,{split:0});
+patch(S2,-32,59.5,7.5,2.4,M_PLATE,{n:10,off:.2});
+// logo wrapped onto the curved road-side wall
+(function(){const w=13,h=w*160/512, g=new THREE.PlaneGeometry(w,h,24,1), p=g.attributes.position;
+  for(let i=0;i<p.count;i++){const x=-32-p.getX(i), y=59.5+p.getY(i); p.setXYZ(i,x,warpY(x,y),-(sideZ(x,y)+.3));}
+  g.computeVertexNormals(); const m=new THREE.Mesh(g,LOGO); m.material.side=THREE.DoubleSide; root.add(m);})();
+patch(S2,-30,26,5.2,4.6,M_ALU,{r0:.88,r1:1,n:12});
+patch(S2,-30,26,4.6,4,M_HOOD,{n:12});
+
+// side marker lights
+[S1,S2].forEach(S=>{patch(S,52,28,1.4,.8,M_AMBER,{off:.2}); patch(S,-52,27,1.3,.8,M_RED,{off:.2});});
+
+/* ---- Rear: near-full-height door, tail lights, plate (all on the separate rear piece) ---- */
+decalParent=rearPiece;
+const DZ=-7;   // door centre, offset toward the road side as in the 3/4 rear photo
+patch(RE,DZ,43.5,13.5,26.5,M_ALU,{r0:.93,r1:1,n:14,off:.2});
+patch(RE,DZ,43.5,12.6,24.8,M_DOOR,{n:14,off:.14});
+patch(RE,DZ,53,9,11.5,M_SCREEN,{n:12,off:.22});
+patch(RE,DZ,53,9,11.5,M_ALU,{n:12,off:.26,r0:.9,r1:1.06});
+patch(RE,DZ,40.5,9.5,.45,M_ALU,{n:20,off:.28});
+logo(endX(DZ,28,-1)-.4,28,DZ,-Math.PI/2,14);
+patch(RE,DZ-10.6,44,.8,3.4,M_ALU,{n:6,off:.6});
+// rear face is 60" wide now (12" narrower than the widest point)
+patch(RE,-24.5,38,2.8,1.5,M_RED,{n:10,off:.2}); patch(RE,21,38,3.4,1.5,M_RED,{n:10,off:.2});
+patch(RE,14,28,5.2,3,M_PLATE,{n:12,off:.2});   // moved right: no room left of the door any more
+patch(RE,-24,69,2.2,1,M_AMBER,{n:10,off:.2});
+
+decalParent=root;
+/* ---- Front: window with moulded hood ---- */
+windowUnit(FR,0,56,16,6.5,{n:12});
+patch(FR,0,65,18.5,1.7,M_HOOD,{n:6,off:1.6});
+patch(FR,0,65,18.5,1.7,M_HOOD,{n:6,off:.8});
+
+/* ---------------- Pop-top roof ---------------- */
+function rrShape(w,d,r){const s=new THREE.Shape(),x=-w/2,y=-d/2;
+  s.moveTo(x+r,y); s.lineTo(x+w-r,y); s.quadraticCurveTo(x+w,y,x+w,y+r); s.lineTo(x+w,y+d-r); s.quadraticCurveTo(x+w,y+d,x+w-r,y+d);
+  s.lineTo(x+r,y+d); s.quadraticCurveTo(x,y+d,x,y+d-r); s.lineTo(x,y+r); s.quadraticCurveTo(x,y,x+r,y); return s;}
+function slab(w,d,h,r,bev,material){
+  const g=new THREE.ExtrudeGeometry(rrShape(w-2*bev,d-2*bev,Math.max(.5,r-bev)),{depth:Math.max(.01,h-2*bev),bevelEnabled:bev>0,bevelThickness:bev,bevelSize:bev,bevelSegments:5,curveSegments:12});
+  g.rotateX(-Math.PI/2); g.translate(0,bev,0); return new THREE.Mesh(g,material);}
+const roof=new THREE.Group(); root.add(roof);
+const LID_T=4.4;
+// lid is bent along its length to sit on the crowned roof
+/* Pop-top lid as a structural insulated panel (SIP): outside skin + 1" foam core + inside skin.
+   Overall size is fixed (POP_L x POP_W x LID_T); thicker skins eat into the inside.
+   The top follows the roof crown front-to-back only and is flat side-to-side; the skirt walls are
+   vertical with rounded plan corners, so every layer is single-curved (no compound curves).
+   Each layer is offset from the one outside it along the roof-crown normal, so thickness stays true. */
+const CORE_IN=1, MM=1/25.4, LID_R=4;
+const M_FOAM=mat(0xb9d6e6,{roughness:.9,side:THREE.DoubleSide});
+const M_SKIN_O=mat(0xe9e0c4,{roughness:.55,side:THREE.DoubleSide});
+const M_SKIN_I=mat(0xf3f3ef,{roughness:.6,side:THREE.DoubleSide});
+const lidMats=[M_SKIN_O,M_FOAM,M_SKIN_I];
+const sip={outMM:1.5, inMM:1.5};
+function rrPts(L,W,r){const p=[],hx=L/2,hz=W/2,nC=8,nL=24,nS=6;
+  const seg=(x0,z0,x1,z1,n)=>{for(let i=0;i<n;i++){const t=i/n; p.push([x0+(x1-x0)*t,z0+(z1-z0)*t]);}};
+  const arc=(cx,cz,a0)=>{for(let i=0;i<nC;i++){const a=a0+Math.PI/2*i/nC; p.push([cx+r*Math.cos(a),cz+r*Math.sin(a)]);}};
+  seg(hx,-(hz-r),hx,hz-r,nS); arc(hx-r,hz-r,0); seg(hx-r,hz,-hx+r,hz,nL); arc(-hx+r,hz-r,Math.PI/2);
+  seg(-hx,hz-r,-hx,-(hz-r),nS); arc(-hx+r,-(hz-r),Math.PI); seg(-hx+r,-hz,hx-r,-hz,nL); arc(hx-r,-(hz-r),1.5*Math.PI);
+  return p;}
+// one layer: the solid between inset d0 and inset d1 of the lid envelope (top + skirt, open bottom)
+function lidLayer(d0,d1,material){if(d1-d0<1e-4) return null;
+  const f=x=>rise(x+ROOF_X), N=x=>Math.hypot(1,riseD(x+ROOF_X));
+  const yT=(x,d)=>LID_T+f(x)-d*N(x), yB=x=>f(x);
+  const P0=rrPts(POP_L-2*d0,POP_W-2*d0,LID_R-d0), P1=rrPts(POP_L-2*d1,POP_W-2*d1,LID_R-d1), n=P0.length, NR=12, v=[];
+  const tri=(a,b,c)=>v.push(...a,...b,...c), quad=(a,b,c,d)=>{tri(a,b,c); tri(b,d,c);};
+  const top=(P,d)=>{for(let j=0;j<NR;j++){const s0=1-j/NR,s1=1-(j+1)/NR;
+    for(let i=0;i<n;i++){const p=P[i],q=P[(i+1)%n], A=[p[0]*s0,0,p[1]*s0],B=[q[0]*s0,0,q[1]*s0],C=[p[0]*s1,0,p[1]*s1],D=[q[0]*s1,0,q[1]*s1];
+      [A,B,C,D].forEach(o=>o[1]=yT(o[0],d)); quad(A,B,C,D);}}};
+  top(P0,d0); top(P1,d1);
+  for(let i=0;i<n;i++){const a=P0[i],b=P0[(i+1)%n],c=P1[i],e=P1[(i+1)%n];
+    quad([a[0],yT(a[0],d0),a[1]],[b[0],yT(b[0],d0),b[1]],[a[0],yB(a[0]),a[1]],[b[0],yB(b[0]),b[1]]);   // outside face
+    quad([c[0],yT(c[0],d1),c[1]],[e[0],yT(e[0],d1),e[1]],[c[0],yB(c[0]),c[1]],[e[0],yB(e[0]),e[1]]);   // inside face
+    quad([a[0],yB(a[0]),a[1]],[b[0],yB(b[0]),b[1]],[c[0],yB(c[0]),c[1]],[e[0],yB(e[0]),e[1]]);}        // bottom edge
+  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(v,3)); g.computeVertexNormals();
+  return new THREE.Mesh(g,material);}
+// solid fill for one layer on the lengthwise cut plane (z = 0), shown in section view
+function lidSectionFill(d0,d1,material){if(d1-d0<1e-4) return null;
+  const f=x=>rise(x+ROOF_X), N=x=>Math.hypot(1,riseD(x+ROOF_X)), yT=(x,d)=>LID_T+f(x)-d*N(x), v=[], z=-.02;
+  const quad=(x0,y0a,y0b,x1,y1a,y1b)=>v.push(x0,y0a,z, x1,y1a,z, x0,y0b,z, x1,y1a,z, x1,y1b,z, x0,y0b,z);
+  const hx0=POP_L/2-d0, hx1=POP_L/2-d1, n=48;
+  for(let i=0;i<n;i++){const a=-hx1+2*hx1*i/n, b=-hx1+2*hx1*(i+1)/n; quad(a,yT(a,d1),yT(a,d0),b,yT(b,d1),yT(b,d0));}   // top panel
+  [[-hx0,-hx1],[hx1,hx0]].forEach(([a,b])=>quad(a,f(a),yT(a,d0),b,f(b),yT(b,d0)));                                  // end skirts
+  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(v,3)); g.computeVertexNormals();
+  return new THREE.Mesh(g,material);}
+const lid=new THREE.Group(); lid.position.set(ROOF_X,YT,0); roof.add(lid);
+const lidSection=new THREE.Group(); lidSection.visible=false; lid.add(lidSection);
+function buildLid(){[lid,lidSection].forEach(grp=>grp.children.filter(c=>c.isMesh).forEach(c=>{grp.remove(c); c.geometry.dispose();}));
+  const to=sip.outMM*MM, ti=sip.inMM*MM, layers=[[0,to,M_SKIN_O],[to,to+CORE_IN,M_FOAM],[to+CORE_IN,to+CORE_IN+ti,M_SKIN_I]];
+  layers.forEach(([a,b,m])=>{const mesh=lidLayer(a,b,m); if(mesh) add(mesh,lid); const s=lidSectionFill(a,b,m); if(s) lidSection.add(s);});
+  const T=to+CORE_IN+ti, tmm=sip.outMM+25.4+sip.inMM;
+  if(0)document.getElementById('sipT').textContent=tmm.toFixed(1)+' mm ('+T.toFixed(3)+'″)';
+  if(0)document.getElementById('sipIn').textContent=(POP_L-2*T).toFixed(2)+'″ × '+(POP_W-2*T).toFixed(2)+'″ × '+(LID_T-T).toFixed(2)+'″';}
+buildLid();
+
+/* ---------------- Main body + rear piece as SIP ----------------
+   Same layup as the pop-top. The outside skin face stays where the body surface always was; the foam
+   and inside skin go inward. Where the rear piece meets the body, both end in a flat face across the
+   whole panel (outside skin to outside skin, foam to foam, inside skin to inside skin) with a sheet
+   between them. That sheet is the cut section of the shell at x = X_JOINT.                        */
+const M_BSK_O=mat(0xe2d6b4,{roughness:.6,side:THREE.DoubleSide});
+const M_BFOAM=mat(0xb9d6e6,{roughness:.9,side:THREE.DoubleSide});
+const M_BSK_I=mat(0xf3f3ef,{roughness:.6,side:THREE.DoubleSide});
+const M_SHEET=mat(0xd98a2b,{roughness:.6,side:THREE.DoubleSide});
+const SHEET_T=1/16;                          // display thickness of the joint sheet
+const bodyDyn=new THREE.Group(); root.add(bodyDyn);
+const rearDyn=new THREE.Group(); rearPiece.add(rearDyn);
+const sheetGrp=new THREE.Group(); sheetGrp.visible=false; root.add(sheetGrp);
+let jointData=null;
+function ringMesh(A,B,x,material){const v=[];
+  for(let i=0;i<A.length;i++){const j=(i+1)%A.length, a=A[i],b=A[j],c=B[i],e=B[j];
+    v.push(x,a[1],a[0], x,b[1],b[0], x,c[1],c[0],  x,b[1],b[0], x,e[1],e[0], x,c[1],c[0]);}
+  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(v,3)); g.computeVertexNormals();
+  const m=new THREE.Mesh(g,material); m.receiveShadow=true; return m;}
+function clearGroup(g){while(g.children.length){const c=g.children.pop(); if(c.geometry) c.geometry.dispose();}}
+function buildBodySip(){[bodyDyn,rearDyn,sheetGrp].forEach(clearGroup);
+  const to=sip.outMM*MM, ti=sip.inMM*MM, T=to+CORE_IN+ti;
+  // inside face of the shell (inside skin surface)
+  shellParts(T).forEach(s=>splitAdd(s.pos,s.idx,M_BSK_I,bodyDyn,rearDyn));
+  // layered end faces at the joint, on both pieces
+  const depths=[0,to,to+CORE_IN,T], mats=[M_BSK_O,M_BFOAM,M_BSK_I], loops=depths.map(jointLoop);
+  for(let k=0;k<3;k++){if(depths[k+1]-depths[k]<1e-4) continue;
+    bodyDyn.add(ringMesh(loops[k],loops[k+1],X_JOINT+.005,mats[k]));
+    rearDyn.add(ringMesh(loops[k],loops[k+1],X_JOINT-.005,mats[k]));}
+  // the sheet between the mating faces: outer section outline with the inner section outline as a hole
+  const shape=new THREE.Shape(loops[0].map(p=>new THREE.Vector2(p[0],p[1])));
+  shape.holes.push(new THREE.Path(loops[3].map(p=>new THREE.Vector2(p[0],p[1]))));
+  const sg=new THREE.ExtrudeGeometry(shape,{depth:SHEET_T,bevelEnabled:false,curveSegments:1});
+  sg.rotateY(-Math.PI/2); sg.translate(X_JOINT+SHEET_T/2,0,0);
+  add(new THREE.Mesh(sg,M_SHEET),sheetGrp);
+  jointData={outer:loops[0],inner:loops[3],T,to,ti};
+  // mitre joint sheets along the roof edge, waist crease and floor edge, on the body and the rear piece
+  edgeSheets={};
+  const xray=document.getElementById('xray').checked;
+  [['b',1,bodyDyn],['r',-1,rearDyn]].forEach(([pk,side,parent])=>{
+    const grp=new THREE.Group(); grp.name='edgeSheets'; grp.visible=xray; parent.add(grp);
+    ['roof','crease','floor'].forEach(kind=>{const s=edgeSheet(kind,side,T); edgeSheets[pk+'-'+kind]=s;
+      const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(s.tris,3)); g.computeVertexNormals();
+      grp.add(new THREE.Mesh(g,M_SHEET));});});
+  buildExploded(T);
+}
+
+/* ---------------- Mitre joints between body panels ----------------
+   Panels meet where the shell has a sharp edge: roof edge, waist crease, floor edge. For outside skin to
+   meet outside skin and inside skin to meet inside skin, each joint is a mitre: the face runs from the
+   outside edge line to the inside edge line. The sheet lies on that mitre face; it is a long strip that is
+   unrolled here into a flat pattern.                                                                   */
+let edgeSheets={};
+// outside and inside edge lines of one joint, as closed loops around the whole shell (same point count)
+function edgeLoops(kind,T){const yRef=kind==='roof'?YT:kind==='crease'?YS:YB, P=outline(yRef), n=P.length, O=[], I=[];
+  for(let i=0;i<n;i++){const a=P[(i-1+n)%n], b=P[(i+1)%n], tx=b[0]-a[0], tz=b[1]-a[1], L=Math.hypot(tx,tz)||1;
+    const nx=tz/L, nz=-tx/L, ln=WALL_LEAN*Math.abs(nz), k=Math.hypot(1,ln), x=P[i][0], z=P[i][1];
+    if(kind==='roof'){O.push([x,warpY(x,YT),z]); const xi=x-nx*T, zi=z-nz*T; I.push([xi,roofY(xi,T),zi]);}
+    else if(kind==='crease'){O.push([x,YS,z]); I.push([x-nx*T, ln>1e-6?YS+T*(k-1)/ln:YS, z-nz*T]);}   // inner walls meet just above the crease
+    else {O.push([x,YB,z]); const s=T*(k-ln); I.push([x-nx*s,YB+T,z-nz*s]);}}
+  return {O,I};}
+// part of a closed loop on one side of the rear joint plane, as a fractional-index range
+function sideRange(L,side,start){const n=L.length, w=i=>L[((i%n)+n)%n], inn=i=>side*(w(i)[0]-X_JOINT)>=0, fx=i=>w(i)[0];
+  let e=-1,x=-1; for(let i=start;i<start+n;i++){if(e<0&&!inn(i)&&inn(i+1)) e=i; else if(e>=0&&inn(i)&&!inn(i+1)){x=i;break;}}
+  return [e+(X_JOINT-fx(e))/(fx(e+1)-fx(e)), x+(X_JOINT-fx(x))/(fx(x+1)-fx(x))];}
+function loopAt(L,t){const n=L.length, i=Math.floor(t), f=t-i, a=L[((i%n)+n)%n], b=L[(((i+1)%n)+n)%n]; return [0,1,2].map(k=>a[k]+(b[k]-a[k])*f);}
+// lay a 3D triangle strip (rails A,B) out flat, keeping every edge length
+function unfold(A,B){const d=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1],p[2]-q[2]), or=(p,q,r)=>(q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]);
+  const cands=(P,Q,dp,dq)=>{const dx=Q[0]-P[0],dy=Q[1]-P[1],D=Math.hypot(dx,dy), xa=(dp*dp-dq*dq+D*D)/(2*D), h=Math.sqrt(Math.max(0,dp*dp-xa*xa)), ex=dx/D, ey=dy/D, bx=P[0]+ex*xa, by=P[1]+ey*xa;
+    return [[bx-ey*h,by+ex*h],[bx+ey*h,by-ex*h]];};
+  const a=[[0,0]], b=[[0,d(A[0],B[0])]];
+  let c=cands(a[0],b[0],d(A[0],A[1]),d(B[0],A[1])); a.push(c[0][0]>c[1][0]?c[0]:c[1]); const sg=Math.sign(or(a[0],a[1],b[0]));
+  for(let i=0;i+1<A.length;i++){
+    if(i>0){c=cands(a[i],b[i],d(A[i],A[i+1]),d(B[i],A[i+1])); a.push(Math.sign(or(a[i],c[0],b[i]))===sg?c[0]:c[1]);}
+    c=cands(a[i+1],b[i],d(A[i+1],B[i+1]),d(B[i],B[i+1])); b.push(Math.sign(or(a[i+1],c[0],b[i]))===sg?c[0]:c[1]);}
+  return {a,b};}
+// one joint sheet: rails in 3D, flat pattern, measurements
+function edgeSheet(kind,side,T){const {O,I}=edgeLoops(kind,T); const s=developStrip(O,I,side,false);
+  return Object.assign(s,{kind,side,outsideLen:s.lenA,insideLen:s.lenB});}
+// lay out flat rails a (2D) and b (2D) as one closed outline: long direction along +x, rail b on top
+// if bTop (else rail a on top), moved so the lowest-left corner is at the origin
+function orientPoly(a,b,bTop){const ang=Math.atan2(a[a.length-1][1]-a[0][1],a[a.length-1][0]-a[0][0]), ca=Math.cos(-ang), sa=Math.sin(-ang);
+  const rot=p=>[p[0]*ca-p[1]*sa,p[0]*sa+p[1]*ca], avg=R=>R.reduce((s,p)=>s+rot(p)[1],0)/R.length;
+  let poly=a.concat(b.slice().reverse()).map(rot); if((avg(b)>avg(a))!==bTop) poly=poly.map(p=>[p[0],-p[1]]);
+  const mnx=Math.min(...poly.map(p=>p[0])), mny=Math.min(...poly.map(p=>p[1])); return poly.map(p=>[p[0]-mnx,p[1]-mny]);}
+function polyStats(poly){let area=0; for(let i=0;i<poly.length;i++){const p=poly[i],q=poly[(i+1)%poly.length]; area+=p[0]*q[1]-q[0]*p[1];}
+  return {W:Math.max(...poly.map(p=>p[0])),H:Math.max(...poly.map(p=>p[1])),area:Math.abs(area)/2};}
+// Unroll a strip of surface between two closed 3D loops O and I (same point count, point i of O pairs
+// with point i of I), keeping the part on one side of the rear joint plane. Works for any surface that
+// bends one way only (the walls and the mitre faces); every length is kept.
+function developStrip(O,I,side,bTop){
+  let far=0; O.forEach((p,i)=>{if(side*p[0]<side*O[far][0]) far=i;});   // a point well away from the joint plane
+  const [o0,o1]=sideRange(O,side,far), [i0,i1]=sideRange(I,side,far);
+  // rungs straight across the mitre (same loop index on both edge lines), spanning past both ends
+  const t0=Math.min(o0,i0), t1=Math.max(o1,i1), M=Math.max(40,Math.ceil((t1-t0)*2)), tk=k=>t0+(t1-t0)*k/M;
+  const RA=[],RB=[]; for(let k=0;k<=M;k++){RA.push(loopAt(O,tk(k))); RB.push(loopAt(I,tk(k)));}
+  const fl=unfold(RA,RB);
+  // trim the ends where each edge line actually crosses the joint plane (lengths along the rails are kept by the unfold)
+  const at2=(R,t)=>{const u=(t-t0)/(t1-t0)*M, i=Math.min(M-1,Math.max(0,Math.floor(u))), f=u-i; return [R[i][0]+(R[i+1][0]-R[i][0])*f,R[i][1]+(R[i+1][1]-R[i][1])*f];};
+  const railIn=(R2,R3,L,ta,tb)=>{const p2=[at2(R2,ta)],p3=[loopAt(L,ta)]; for(let k=0;k<=M;k++){const t=tk(k); if(t>ta&&t<tb){p2.push(R2[k]); p3.push(R3[k]);}} p2.push(at2(R2,tb)); p3.push(loopAt(L,tb)); return [p2,p3];};
+  const [a,A]=railIn(fl.a,RA,O,o0,o1), [b,B]=railIn(fl.b,RB,I,i0,i1);
+  // 3D strip for the model, clipped to this piece
+  const tris=[]; for(let k=0;k<M;k++){[[RA[k],RA[k+1],RB[k]],[RA[k+1],RB[k+1],RB[k]]].forEach(t=>clipTri(t,side).forEach(p=>tris.push(...p)));}
+  const poly=orientPoly(a,b,bTop);
+  const len=R=>R.reduce((s,p,i)=>i?s+Math.hypot(p[0]-R[i-1][0],p[1]-R[i-1][1],p[2]-R[i-1][2]):0,0);
+  // strip width = rung length, for rungs fully inside this piece
+  const widths=[]; for(let k=0;k<=M;k++){const t=tk(k); if(t>=Math.max(o0,i0)&&t<=Math.min(o1,i1)) widths.push(Math.hypot(RA[k][0]-RB[k][0],RA[k][1]-RB[k][1],RA[k][2]-RB[k][2]));}
+  // how well the flat pattern fits the real strip: compare the diagonals the unfold did not preserve
+  let err=0; for(let k=0;k<M;k++){const d3=Math.hypot(RA[k][0]-RB[k+1][0],RA[k][1]-RB[k+1][1],RA[k][2]-RB[k+1][2]), d2=Math.hypot(fl.a[k][0]-fl.b[k+1][0],fl.a[k][1]-fl.b[k+1][1]); err=Math.max(err,Math.abs(d3-d2));}
+  return Object.assign({A,B,tris,poly,lenA:len(A),lenB:len(B),wMin:Math.min(...widths),wMax:Math.max(...widths),err},polyStats(poly));}
+
+/* ---------------- Skin flat patterns ----------------
+   Each panel has an outside skin and an inside skin. Each skin runs to its own joint edge line (outside
+   skin to the outside edge, inside skin to the inside edge), so it meets the mitre sheets exactly, and
+   stops at the rear joint plane. Patterns are taken on the skin's exposed face (outer face of the outside
+   skin, inner face of the inside skin).                                                               */
+// clip a plan polygon [x,z] to one side of the rear joint plane (side 0 = no clip)
+function clipPoly(P,side){if(!side) return P.slice(); const out=[], inn=p=>side*(p[0]-X_JOINT)>=0;
+  for(let i=0;i<P.length;i++){const a=P[i],b=P[(i+1)%P.length], ia=inn(a), ib=inn(b);
+    if(ia) out.push(a); if(ia!==ib){const s=(X_JOINT-a[0])/(b[0]-a[0]); out.push([X_JOINT,a[1]+(b[1]-a[1])*s]);}}
+  return out;}
+// a panel that is curved front-to-back only (roof, pop-top top): unroll along x using the crown's arc length
+/* ---------------- Exploded diagram ----------------
+   Each SIP panel as its own solid (outside skin face, inside skin face, mitre edge faces, and the cut
+   face at the rear joint), plus every joint sheet. Body panels stack apart vertically; the rear piece
+   pulls back; the pop-top lifts off the top.                                                          */
+const exGrp=new THREE.Group(); exGrp.visible=false; root.add(exGrp);
+const EX_Y={floor:-40,lower:-14,upper:12,roof:40,pop:68}, EX_SHEET_Y={floor:-27,crease:-1,roof:26}, EX_REAR_X=-44;
+const M_EXP=mat(0xeee4c6,{roughness:.5,side:THREE.DoubleSide});
+const M_EXP_FOAM=mat(0xb9d6e6,{roughness:.9,side:THREE.DoubleSide});
+let explodeT=0, explodeTarget=0;
+function labelSprite(text){const c=document.createElement('canvas'); c.width=512; c.height=96; const g=c.getContext('2d');
+  g.fillStyle='rgba(255,255,255,.9)'; g.strokeStyle='#2f5d7c'; g.lineWidth=4;
+  g.beginPath(); g.roundRect?g.roundRect(4,4,504,88,18):g.rect(4,4,504,88); g.fill(); g.stroke();
+  g.fillStyle='#1d2328'; g.font='600 44px Segoe UI, Arial, sans-serif'; g.textAlign='center'; g.textBaseline='middle'; g.fillText(text,256,50);
+  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthTest:false})); s.scale.set(40,7.5,1); s.renderOrder=10; return s;}
+function triMesh(arr,material){if(!arr.length) return null; const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(arr,3));
+  const m=new THREE.Mesh(mergeSmooth(g),material); m.castShadow=true; m.receiveShadow=true; return m;}
+// split a shell surface (depth d) into panels for each piece: {body:{roof,upper,lower,floor}, rear:{...}}
+function panelTris(d){const out={body:{roof:[],upper:[],lower:[],floor:[]},rear:{roof:[],upper:[],lower:[],floor:[]}};
+  const parts=shellParts(d), keys=['walls','floor','roof'];
+  parts.forEach((p,pi)=>{for(let i=0;i<p.idx.length;i+=3){const t=[0,1,2].map(k=>{const j=p.idx[i+k]*3; return [p.pos[j],p.pos[j+1],p.pos[j+2]];});
+    let panel=keys[pi]; if(panel==='walls') panel=(t[0][1]+t[1][1]+t[2][1])/3<YS?'lower':'upper';
+    clipTri(t,1).forEach(q=>out.body[panel].push(...q)); clipTri(t,-1).forEach(q=>out.rear[panel].push(...q));}});
+  return out;}
+function buildExploded(T){clearGroup(exGrp); exGrp.userData.parts=[];
+  const O=panelTris(0), I=panelTris(T), lo=jointLoop(0), li=jointLoop(T), top=lo.reduce((m,p)=>Math.max(m,p[1]),-1e9);
+  const ownSheets={roof:['roof'],upper:['roof','crease'],lower:['crease','floor'],floor:['floor']};
+  const part=(obj,off)=>{exGrp.add(obj); exGrp.userData.parts.push({obj,off});};
+  [['body','b',0],['rear','r',EX_REAR_X]].forEach(([pc,pk,dx])=>{
+    ['floor','lower','upper','roof'].forEach(panel=>{const g=new THREE.Group();
+      [triMesh(O[pc][panel],M_EXP),triMesh(I[pc][panel],M_EXP)].forEach(m=>m&&g.add(m));
+      ownSheets[panel].forEach(k=>{const m=triMesh(edgeSheets[pk+'-'+k].tris,M_EXP_FOAM); if(m) g.add(m);});   // mitre faces show the foam
+      // cut face at the rear joint: the part of the section ring that belongs to this panel
+      const v=[], xs=X_JOINT+(pc==='body'?.01:-.01);
+      for(let i=0;i<lo.length;i++){const j=(i+1)%lo.length, a=lo[i],b=lo[j]; const ym=(a[1]+b[1])/2;
+        const cls=(Math.abs(a[1]-YB)<1e-6&&Math.abs(b[1]-YB)<1e-6)?'floor':(Math.abs(a[1]-top)<1e-6&&Math.abs(b[1]-top)<1e-6)?'roof':(ym<YS?'lower':'upper');
+        if(cls!==panel) continue; const c=li[i],e=li[j];
+        v.push(xs,a[1],a[0], xs,b[1],b[0], xs,c[1],c[0],  xs,b[1],b[0], xs,e[1],e[0], xs,c[1],c[0]);}
+      const cm=triMesh(v,M_EXP_FOAM); if(cm) g.add(cm);
+      part(g,new THREE.Vector3(dx,EX_Y[panel],0));});
+});
+  // pop-top (lowered position), lifted clear
+  {const c=lid.clone(true); c.children=c.children.filter(o=>o.isMesh); c.position.set(ROOF_X,YT,0); part(c,new THREE.Vector3(0,EX_Y.pop,0));}
+  // labels (shown only when exploded)
+  const lab=(t,x,y,z,off)=>{const s=labelSprite(t); s.position.set(x,y,z); s.userData.label=true; part(s,off);};
+  const zL=46;   // labels on the curb side, nearest the default exploded camera
+  lab('Roof panel',30,YT+10,zL,new THREE.Vector3(0,EX_Y.roof,0));
+  lab('Upper wall',30,60,zL,new THREE.Vector3(0,EX_Y.upper,0));
+  lab('Lower wall',30,28,zL,new THREE.Vector3(0,EX_Y.lower,0));
+  lab('Floor panel',30,YB-3,zL,new THREE.Vector3(0,EX_Y.floor,0));
+  lab('Pop-top',ROOF_X+30,YT+12,0,new THREE.Vector3(0,EX_Y.pop,0));
+  lab('Rear piece',X_JOINT-6,YT+14,0,new THREE.Vector3(EX_REAR_X,EX_Y.roof,0));
+  applyExplode();}
+const EX_LIFT=new THREE.Vector3(0,46,0);   // raise the whole spread so the floor panel clears the ground
+function applyExplode(){(exGrp.userData.parts||[]).forEach(p=>{const base=p.obj.userData.base||(p.obj.userData.base=p.obj.position.clone());
+  p.obj.position.copy(base).addScaledVector(p.off,explodeT).addScaledVector(EX_LIFT,explodeT); if(p.obj.userData.label) p.obj.visible=explodeT>.6;});}
+
+// x-ray: see through the outside skin to the joint sheets inside the panels
+document.getElementById('xray').addEventListener('change',e=>{const on=e.target.checked;
+  [M_BODY,M_BSK_I].forEach(m=>{m.transparent=on; m.opacity=on?.15:1; m.depthWrite=!on; m.needsUpdate=true;});
+  [bodyDyn,rearDyn].forEach(g=>g.children.forEach(c=>{if(c.name==='edgeSheets') c.visible=on;}));});
+buildBodySip();
+const VENT_X=ROOF_X-22;
+const vent=add(slab(14,14,1.6,2,.5,mat(0xdcd8cc)),roof); vent.position.set(VENT_X,YT+LID_T-.2+rise(VENT_X),0);
+// canvas walls: bottom follows the roof, top follows the lid; rebuilt as the roof lifts
+const canvasGeo=subdivide(slab(POP_L-4,POP_W-3,1,3,0).geometry,4);
+const cvBase=Float32Array.from(canvasGeo.attributes.position.array);
+const canvasMesh=add(new THREE.Mesh(canvasGeo,M_CANVAS)); canvasMesh.position.set(ROOF_X,YT-.5,0);
+let lift=LIFT_MAX, liftTarget=LIFT_MAX;
+function applyLift(){roof.position.y=lift; canvasMesh.visible=lift>.3;
+  const p=canvasGeo.attributes.position, h=Math.max(.01,lift+2);
+  for(let i=0;i<p.count;i++){const x=cvBase[i*3]; p.setY(i,cvBase[i*3+1]*h+rise(x+ROOF_X));}
+  p.needsUpdate=true; canvasGeo.computeVertexNormals(); canvasGeo.computeBoundingSphere();}
+// overall heights (top of the lid at the crown)
+{let mr=0; for(let x=ROOF_X-POP_L/2;x<=ROOF_X+POP_L/2;x+=.5) mr=Math.max(mr,rise(x));
+  const ftin=v=>{const i=Math.round(v*2)/2; return Math.floor(i/12)+'′ '+(i%12)+'″';};
+  const lo=YT+mr+LID_T; document.getElementById('hLo').textContent=ftin(lo); document.getElementById('hHi').textContent=ftin(lo+LIFT_MAX);}
+applyLift();
+
+/* ---------------- Running gear ---------------- */
+function beam(p1,p2,w,h,material){const d=new THREE.Vector3().subVectors(p2,p1), len=d.length();
+  const m=new THREE.Mesh(new THREE.BoxGeometry(len,h,w),material);
+  m.position.addVectors(p1,p2).multiplyScalar(.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(1,0,0),d.normalize()); return add(m);}
+const V=(x,y,z)=>new THREE.Vector3(x,y,z);
+beam(V(-58,13,22),V(46,13,22),2,3,M_STEEL); beam(V(-58,13,-22),V(46,13,-22),2,3,M_STEEL);
+beam(V(-58,13,-22),V(-58,13,22),2,3,M_STEEL);
+beam(V(46,13,22),V(94,14.5,0),2,3,M_STEEL); beam(V(46,13,-22),V(94,14.5,0),2,3,M_STEEL);
+beam(V(AXLE_X,TIRE_R,-TRACK/2),V(AXLE_X,TIRE_R,TRACK/2),2.4,2.4,M_STEEL);
+beam(V(AXLE_X-14,12.5,22),V(AXLE_X+14,12.5,22),2,1.4,M_STEEL); beam(V(AXLE_X-14,12.5,-22),V(AXLE_X+14,12.5,-22),2,1.4,M_STEEL);
+// rear bumper (square tube across the back)
+const bump=add(slab(4,62,3.5,.8,.6,M_BODY)); bump.position.set(-62,11.5,0);
+// coupler + jack
+const coup=add(new THREE.Mesh(new THREE.BoxGeometry(8,4,4),M_STEEL)); coup.position.set(97,15,0);
+const ball=add(new THREE.Mesh(new THREE.SphereGeometry(2.3,16,12),M_STEEL)); ball.position.set(100,15.5,0);
+const jack=add(new THREE.Mesh(new THREE.CylinderGeometry(1.1,1.1,26,12),M_ALU_S)); jack.position.set(84,15,4);
+const jackW=add(new THREE.Mesh(new THREE.CylinderGeometry(2.6,2.6,1.6,16),M_TIRE)); jackW.rotation.x=Math.PI/2; jackW.position.set(84,2.6,4);
+const crank=add(new THREE.Mesh(new THREE.BoxGeometry(.6,.6,5),M_ALU_S)); crank.position.set(84,27,6.5);
+// battery / propane box on the tongue (black in the photos)
+const tbox=add(slab(15,22,13,2,1,mat(0x26282a,{roughness:.7}))); tbox.position.set(69,16,0);
+
+function wheel(sd){const g=new THREE.Group(); g.position.set(AXLE_X,TIRE_R,sd*TRACK/2); root.add(g);
+  const tire=add(new THREE.Mesh(new THREE.CylinderGeometry(TIRE_R,TIRE_R,TIRE_W,40),M_TIRE),g); tire.rotation.x=Math.PI/2;
+  const side=add(new THREE.Mesh(new THREE.TorusGeometry(TIRE_R-1.5,1.5,10,40),M_TIRE),g); side.position.z=sd*TIRE_W/2;
+  const rim=add(new THREE.Mesh(new THREE.CylinderGeometry(7.4,7.4,TIRE_W+.4,32),M_ALU_S),g); rim.rotation.x=Math.PI/2;
+  const hub=add(new THREE.Mesh(new THREE.SphereGeometry(5.6,24,12,0,Math.PI*2,0,Math.PI/2),M_ALU_S),g);
+  hub.rotation.x=sd*Math.PI/2; hub.scale.y=.35; hub.position.z=sd*(TIRE_W/2+.2);
+  // wheel-well opening + lip, wrapped onto the body surface
+  const S=sideMap(sd), pos=[],idx=[],NA=48,R0=TIRE_R+.6,R1=TIRE_R+2.6;
+  const a0=Math.asin((YB+.6-TIRE_R)/R1), a1=Math.PI-a0;
+  for(let i=0;i<=NA;i++){const a=a0+(a1-a0)*i/NA; [R0,R1].forEach(r=>{const p=S(AXLE_X+r*Math.cos(a),TIRE_R+r*Math.sin(a),.18); pos.push(p.x,p.y,p.z);});}
+  for(let i=0;i<NA;i++){const a=i*2; idx.push(a,a+2,a+1,a+2,a+3,a+1);}
+  root.add(meshFrom(pos,idx,M_DARK));
+  const lip=[]; for(let i=0;i<=NA;i++){const a=a0+(a1-a0)*i/NA, r=R1+.8; lip.push(S(AXLE_X+r*Math.cos(a),TIRE_R+r*Math.sin(a),.5));}
+  add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(lip),96,.7,6,false),M_BODY));
+}
+wheel(1); wheel(-1);
+
+// measure the real overall width from the built geometry
+function measureWidth(){root.updateMatrixWorld(true); let lo=1e9,hi=-1e9; const v=new THREE.Vector3();
+  root.traverse(o=>{if(!o.isMesh) return; const p=o.geometry.attributes.position;
+    for(let i=0;i<p.count;i++){v.fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld); if(v.z<lo) lo=v.z; if(v.z>hi) hi=v.z;}});
+  {const w=Math.round(hi-lo); document.getElementById('mw').textContent=Math.floor(w/12)+'′ '+(w%12)+'″';}}
+measureWidth();
+
+/* ---------------- Cameras / controls ---------------- */
+const TARGET=new THREE.Vector3(16,40,0);
+const persp=new THREE.PerspectiveCamera(35,1,1,5000);
+const ortho=new THREE.OrthographicCamera(-1,1,1,-1,-2000,5000);
+let cam=persp, controls, tween=null;
+function makeControls(){if(controls) controls.dispose();
+  controls=new THREE.OrbitControls(cam,canvas); controls.target.copy(TARGET); controls.enableDamping=true; controls.dampingFactor=.1;
+  controls.maxPolarAngle=Math.PI*.499; controls.update();
+  controls.addEventListener('start',()=>{tween=null; document.querySelectorAll('#views button').forEach(b=>b.classList.remove('on'));});}
+const DIRS={front:[1,0,0],rear:[-1,0,0],side:[0,0,1],road:[0,0,-1],top:[0,1,.002],iso:[-1,.5,.95],exp:[-.75,.85,1.1],isoF:[1.05,.45,.85]};
+persp.position.copy(TARGET).add(new THREE.Vector3(...DIRS.iso).normalize().multiplyScalar(360));
+makeControls();
+function resize(){const w=innerWidth,h=innerHeight; renderer.setSize(w,h,false);
+  persp.aspect=w/h; persp.fov=w/h<1?Math.min(70,35/Math.sqrt(w/h)*1.1):35; persp.updateProjectionMatrix();
+  const half=95; ortho.left=-half*w/h; ortho.right=half*w/h; ortho.top=half; ortho.bottom=-half; ortho.updateProjectionMatrix();}
+addEventListener('resize',resize); resize();
+
+function goView(v,tgt,dd){const d=new THREE.Vector3(...DIRS[v]).normalize(); tgt=tgt||TARGET;
+  const dist=dd||(v==='top'?380:340);
+  const s0=new THREE.Spherical().setFromVector3(cam.position.clone().sub(controls.target));
+  const s1=new THREE.Spherical().setFromVector3(d.multiplyScalar(dist));
+  let dth=s1.theta-s0.theta; dth=Math.atan2(Math.sin(dth),Math.cos(dth)); // shortest way round
+  tween={t:0,s0,s1,dth,fromT:controls.target.clone(),toT:tgt.clone(),z0:cam.zoom};
+  document.querySelectorAll('#views button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));}
+document.getElementById('views').addEventListener('click',e=>{const v=e.target.dataset&&e.target.dataset.v; if(v) goView(v);});
+
+document.getElementById('roof').addEventListener('change',e=>{liftTarget=e.target.checked?LIFT_MAX:0;});
+document.getElementById('ortho').addEventListener('change',e=>{const next=e.target.checked?ortho:persp;
+  next.position.copy(cam.position); next.zoom=1; next.updateProjectionMatrix(); const t=controls.target.clone();
+  cam=next; makeControls(); controls.target.copy(t); controls.update();});
+document.getElementById('wire').addEventListener('change',e=>{allMats.forEach(m=>m.wireframe=e.target.checked);});
+// separate rear piece: slide it straight back to show the joint
+let sepPos=0, sepTarget=0;
+// exploded view: swap the assembled model for the panel-by-panel model and spread it out
+const hiddenForExplode=[];
+function setAssembledVisible(on){if(!on){root.children.forEach(c=>{if(c!==exGrp&&c.visible){hiddenForExplode.push(c); c.visible=false;}});}
+  else {hiddenForExplode.splice(0).forEach(c=>c.visible=true);}}
+document.getElementById('explode').addEventListener('change',e=>{const on=e.target.checked; explodeTarget=on?1:0;
+  if(on){setAssembledVisible(false); exGrp.visible=true; goView('exp',new THREE.Vector3(0,92,0),600);}});
+document.getElementById('sep').addEventListener('change',e=>{sepTarget=e.target.checked?-18:0; if(e.target.checked) goView('iso');});
+// section view: cut the pop-top lengthwise down the middle to show the layers
+renderer.localClippingEnabled=true;
+const cutPlane=new THREE.Plane(new THREE.Vector3(0,0,-1),0);
+document.getElementById('cut').addEventListener('change',e=>{const on=e.target.checked;
+  lidMats.concat([M_CANVAS,vent.material]).forEach(m=>{m.clippingPlanes=on?[cutPlane]:null; m.needsUpdate=true;});
+  lidSection.visible=on;
+  // close-up on the rear end of the cut lid, where the top panel turns down into the skirt
+  if(on){const xr=ROOF_X-POP_L/2+4; goView('side',new THREE.Vector3(xr,YT+lift+rise(xr)+2,0),28);}});
+
+/* ---------------- Loop ---------------- */
+let last=performance.now();
+(function loop(now){requestAnimationFrame(loop); const dt=Math.min(.05,(now-last)/1000); last=now;
+  if(Math.abs(lift-liftTarget)>.01){lift+=(liftTarget-lift)*Math.min(1,dt*5); applyLift();}
+  if(Math.abs(explodeT-explodeTarget)>.002){explodeT+=(explodeTarget-explodeT)*Math.min(1,dt*3.5); if(Math.abs(explodeT-explodeTarget)<=.002) explodeT=explodeTarget; applyExplode();
+    if(explodeT===0&&explodeTarget===0){exGrp.visible=false; setAssembledVisible(true);}}
+  if(Math.abs(sepPos-sepTarget)>.01){sepPos+=(sepTarget-sepPos)*Math.min(1,dt*5); rearPiece.position.x=sepPos; sheetGrp.position.x=sepPos/2;}
+  if(tween){tween.t=Math.min(1,tween.t+dt/.7); const e=1-Math.pow(1-tween.t,3);
+    controls.target.lerpVectors(tween.fromT,tween.toT,e);
+    const sp=new THREE.Spherical(tween.s0.radius+(tween.s1.radius-tween.s0.radius)*e,
+      Math.max(.001,tween.s0.phi+(tween.s1.phi-tween.s0.phi)*e), tween.s0.theta+tween.dth*e);
+    cam.position.setFromSpherical(sp).add(controls.target);
+    cam.zoom=tween.z0+(1-tween.z0)*e; cam.updateProjectionMatrix(); if(tween.t>=1) tween=null;}
+  controls.update(); renderer.render(scene,cam);
+})(last);
+})();
+</script>
+</body>
+</html>
