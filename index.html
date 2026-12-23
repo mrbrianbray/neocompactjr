@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <title>NeoCompactJr: 3D viewer</title>
-<meta name="description" content="Spin, zoom and explode an early design of the NeoCompactJr, a lightweight panel-built camper based on the 1971-72 Compact Jr.">
+<meta name="description" content="Spin, zoom, look inside and explode an early design of the NeoCompactJr, a lightweight panel-built camper based on the 1971-72 Compact Jr.">
 <meta property="og:title" content="NeoCompactJr: early design in 3D">
-<meta property="og:description" content="Spin it, raise the pop-top, explode the panels. A lightweight panel-built camper based on the 1971-72 Compact Jr.">
+<meta property="og:description" content="Spin it, look inside, raise the pop-top, explode the panels. A lightweight panel-built camper based on the 1971-72 Compact Jr.">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://mrbrianbray.github.io/neocompactjr/preview.jpg">
 <meta property="og:image:width" content="1200">
@@ -68,6 +68,13 @@ td.w{font-weight:600}
   <label><input type="checkbox" id="wire"> Wireframe</label>
   <input type="checkbox" id="xray" hidden>
 
+  <div class="sec">Inside</div>
+  <label><input type="checkbox" id="inside"> Show the inside (top lifted off)</label>
+  <div class="row" id="looks" style="margin-top:4px"><button data-l="above" class="on">From above</button><button data-l="door">From the door</button></div>
+  <div class="row" id="modes" style="margin-top:5px"><button data-m="day" class="on">Day</button><button data-m="work">Work</button><button data-m="night">Night</button></div>
+  <div class="note" id="modeNote"></div>
+  <div class="note">Galley and boot locker on the road side, each with a 4 gal square bucket (food by the galley, dry goods on the locker), pantry and head on the curb side, door at the rear. The body here is still the Dec 15 shape; the lower body with a dropped walkway is not drawn yet.</div>
+
   <div class="sec">Spec sheet</div>
   <table>
     <tr><td>Body length</td><td>10′ 0″</td></tr>
@@ -90,7 +97,7 @@ td.w{font-weight:600}
       <li>Likely range 850 to 1,100 lb, with empty tanks and no battery or propane. The original Compact Jr was listed at 975 lb.</li>
     </ul>
   </details>
-  <div class="note">Early concept. Sizes and weights will change as the design develops.<br><b>Design update 1</b> · 15 Dec 2026</div>
+  <div class="note">Early concept. Sizes and weights will change as the design develops.<br><b>Design update 2</b> · 23 Dec 2026: interior added</div>
 </div>
 <div id="hint">Drag to spin · scroll or pinch to zoom · right-drag or two fingers to pan</div>
 <div id="err"></div>
@@ -749,20 +756,123 @@ function measureWidth(){root.updateMatrixWorld(true); let lo=1e9,hi=-1e9; const 
   {const w=Math.round(hi-lo); document.getElementById('mw').textContent=Math.floor(w/12)+'′ '+(w%12)+'″';}}
 measureWidth();
 
+
+/* ---------------- Interior: layout draft of 18 Dec 2026, with the bucket mount of 23 Dec ----------------
+   Plan coordinates from the layout drawing: sx = inches across (curb side +), sy = inches back from the front.
+   Heights are inches above the walkway (the sole).                                                          */
+const FL=YB+1.12, PANEL_T=1.12, CUT_Y=FL+42;
+const interior=new THREE.Group(); interior.visible=false; root.add(interior);
+function imat(c,o){return new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.75},o||{}));}
+const I_CAB=imat(0xe9dfc8), I_TOP=imat(0x3f5a4c,{roughness:.5}), I_CUSH=imat(0x9a7b58,{roughness:.95}), I_DECK=imat(0xc9b896),
+  I_SOLE=imat(0x2b2d2e,{roughness:1}), I_BED=imat(0xa98f6e,{roughness:.95}), I_PIL=imat(0xf4efe4,{roughness:.95}), I_DESK=imat(0x2f5044,{roughness:.5}),
+  I_DARK=imat(0x2a2c2e,{roughness:.6}), I_SCR=imat(0x1c2a33,{roughness:.3,emissive:0x2c4a5c,emissiveIntensity:.5}), I_POT=imat(0xf6f6f2,{roughness:.35}),
+  I_CURT=imat(0x6f8a78,{side:THREE.DoubleSide,transparent:true,opacity:.8}), I_BUCK=imat(0xf3f1ea,{roughness:.45}), I_LID=imat(0x2f5044,{roughness:.5}),
+  I_STEEL=imat(0x9aa0a4,{metalness:.6,roughness:.35}), I_LAMP=imat(0xe0a030,{emissive:0xe0a030,emissiveIntensity:.7});
+const iSign=(()=>{const P=outline(YS); let a=0; for(let i=0;i<P.length;i++){const p=P[i],q=P[(i+1)%P.length]; a+=p[0]*q[1]-q[0]*p[1];} return a>0?1:-1;})();
+function insetOutline(y){const P=outline(Math.min(YT,Math.max(YB,y))), n=P.length, Q=[];
+  for(let i=0;i<n;i++){const a=P[(i-1+n)%n], b=P[(i+1)%n], tx=b[0]-a[0], tz=b[1]-a[1], L=Math.hypot(tx,tz); if(L<1e-6) continue;
+    Q.push([P[i][0]-iSign*tz/L*PANEL_T, P[i][1]+iSign*tx/L*PANEL_T]);}
+  return Q;}
+function clipPoly(P,x0,x1,z0,z1){let out=P;
+  [[p=>p[0]-x0],[p=>x1-p[0]],[p=>p[1]-z0],[p=>z1-p[1]]].forEach(([f])=>{const inp=out; out=[];
+    for(let i=0;i<inp.length;i++){const a=inp[i],b=inp[(i+1)%inp.length],fa=f(a),fb=f(b);
+      if(fa>=0) out.push(a); if((fa>=0)!==(fb>=0)){const t=fa/(fa-fb); out.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]);}}});
+  return out;}
+function prism(Q,y0,y1,m){const s=new THREE.Shape(Q.map(p=>new THREE.Vector2(p[0],-p[1])));
+  const g=new THREE.ExtrudeGeometry(s,{depth:y1-y0,bevelEnabled:false}); g.rotateX(-Math.PI/2); g.translate(0,y0,0);
+  const me=new THREE.Mesh(g,m); me.castShadow=me.receiveShadow=true; return me;}
+// a block in plan, trimmed to the inside of the walls (in 3 in layers, since the walls lean in below the waist)
+function blk(parent,sx,sy,w,h,a,b,m){const x0=60-(sy+h), x1=60-sy, z0=sx, z1=sx+w;
+  for(let y=a;y<b-1e-6;y+=3){const y2=Math.min(b,y+3), Q=clipPoly(insetOutline(FL+y),x0,x1,z0,z1); if(Q.length>=3) parent.add(prism(Q,FL+y,FL+y2,m));}}
+const PV=(sx,sy,h)=>new THREE.Vector3(60-sy,FL+h,sx);
+function rod(parent,a,b,r,m){const d=new THREE.Vector3().subVectors(b,a), L=d.length(), me=new THREE.Mesh(new THREE.CylinderGeometry(r,r,L,10),m);
+  me.position.copy(a).addScaledVector(d,.5); me.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize()); me.castShadow=true; parent.add(me); return me;}
+function put(parent,mesh,x,y,z){mesh.position.set(x,y,z); mesh.castShadow=mesh.receiveShadow=true; parent.add(mesh); return mesh;}
+const fixedG=new THREE.Group(), dayG=new THREE.Group(), workG=new THREE.Group(), nightG=new THREE.Group(), bucketG=new THREE.Group();
+[fixedG,dayG,workG,nightG,bucketG].forEach(g=>interior.add(g));
+// floor: deck everywhere, coin-rubber sole down the walkway and companionway
+blk(fixedG,-40,-2,80,125,0,.3,I_DECK); blk(fixedG,-12,23,24,97,.3,.45,I_SOLE); blk(fixedG,-20,101,8,19,.3,.45,I_SOLE);
+// bench bases (bow and both settees); the port base covers the wheel well and carries the bucket
+blk(fixedG,-40,0,80,23,0,14,I_CAB); blk(fixedG,-40,23,28,54,0,14,I_CAB); blk(fixedG,12,23,28,54,0,14,I_CAB);
+// galley, port: counter with sink and induction burner
+blk(fixedG,-40,77,28,24,0,35,I_CAB); blk(fixedG,-40,77,28,24,35,36.5,I_TOP);
+put(fixedG,new THREE.Mesh(new THREE.CylinderGeometry(4,4,.3,24),I_DARK),60-83,FL+36.55,-22);
+blk(fixedG,-27.5,88.5,11,6,36.5,37,I_DARK);
+// wet (boot) locker by the door, grated top
+blk(fixedG,-40,101,19.5,20,0,30,I_CAB); blk(fixedG,-40,101,19.5,20,30,31,I_DARK);
+// pantry, starboard
+blk(fixedG,12,77,28,12,0,48,I_CAB); blk(fixedG,12,77,28,12,48,49,I_TOP);
+// head, starboard rear: potty and a curtain on a rod
+put(fixedG,slab(14,11,15,3.5,.5,I_POT),60-104,FL+.45,23.5);
+put(fixedG,slab(12,9.5,1,3,.3,I_POT),60-104,FL+15.45,23.5);
+rod(fixedG,PV(12,89,52),PV(12,118,52),.3,I_STEEL);
+{const g=new THREE.PlaneGeometry(28,46,56,1), p=g.attributes.position; for(let i=0;i<p.count;i++) p.setZ(i,.7*Math.sin(p.getX(i)*1.3));
+ g.computeVertexNormals(); put(fixedG,new THREE.Mesh(g,I_CURT),60-103,FL+28.5,12);}
+// day: cushions, backs and the table
+blk(dayG,-40,0,80,23,14,17,I_CUSH); blk(dayG,-40,0,80,4,17,31,I_CUSH);
+blk(dayG,-40,23,28,43,14,17,I_CUSH); blk(dayG,-21,66,9,11,14,17,I_CUSH); blk(dayG,-40,23,9,43,17,31,I_CUSH);
+blk(dayG,12,23,28,54,14,17,I_CUSH); blk(dayG,31,23,9,54,17,31,I_CUSH);
+put(dayG,slab(28,22,1.2,2,.2,I_CAB),60-40,FL+26.3,0);
+rod(dayG,PV(0,40,.45),PV(0,40,26.3),1.2,I_STEEL); put(dayG,new THREE.Mesh(new THREE.CylinderGeometry(6,6,.4,24),I_STEEL),60-40,FL+.65,0);
+// work: swing-in desk on a post by the pantry, laptop, work light on an arm
+put(workG,slab(21,16,1.2,1.5,.2,I_DESK),60-66,FL+25.3,11);
+rod(workG,PV(12.4,78,14),PV(12.4,78,25.3),.7,I_STEEL); rod(workG,PV(12.4,78,25),PV(11,70,25),.6,I_STEEL);
+put(workG,new THREE.Mesh(new THREE.BoxGeometry(13,.5,9),I_DARK),60-66,FL+26.75,10.5);
+{const s=new THREE.Group(); s.position.set(60-66,FL+27,6.1); s.rotation.x=-.28; workG.add(s);
+ put(s,new THREE.Mesh(new THREE.BoxGeometry(13,8.6,.35),I_DARK),0,4.3,0); put(s,new THREE.Mesh(new THREE.BoxGeometry(12,7.6,.1),I_SCR),0,4.4,.2);}
+rod(workG,PV(20,77.5,56),PV(16,73,52),.35,I_STEEL);
+{const sh=put(workG,new THREE.Mesh(new THREE.ConeGeometry(2.6,3.4,20,1,true),I_LAMP),60-72,FL+50.5,15.2); sh.material.side=THREE.DoubleSide;}
+// cabin lights, so the inside isn't dark when seen from the door
+[[-30,0],[25,0]].forEach(([x,z])=>{const l=new THREE.PointLight(0xfff1dc,.45,120,1.2); l.position.set(x,FL+40,z); fixedG.add(l);});
+const lampLight=new THREE.PointLight(0xffd8a0,.9,90,1.5); lampLight.position.set(60-72,FL+49,15.2); workG.add(lampLight);
+// night: table drops level with the benches; cushions make one berth
+blk(nightG,-40,0,80,77,14,20,I_BED);
+blk(nightG,-26,5,22,13,20,23,I_PIL); blk(nightG,4,5,22,13,20,23,I_PIL);
+// 4 gal square bucket (about 10 x 10 x 14 with lid): stands on the bench base over the port wheel well,
+// back against the galley bulkhead, held by a band screwed to the bulkhead
+{const bx=60-72, bz=-26.5;
+ put(bucketG,slab(10,10,12.4,1.2,.3,I_BUCK),bx,FL+14,bz); put(bucketG,slab(10.6,10.6,1.6,1.4,.3,I_LID),bx,FL+26.4,bz);
+ [[0,5.15,10.6,.25],[0,-5.15,10.6,.25],[5.15,0,.25,10.6],[-5.15,0,.25,10.6]].forEach(([dx,dz,w,d])=>put(bucketG,new THREE.Mesh(new THREE.BoxGeometry(w,1,d),I_STEEL),bx+dx,FL+21,bz+dz));
+ const ear=new THREE.TorusGeometry(4.4,.18,6,24,Math.PI); const bale=put(bucketG,new THREE.Mesh(ear,I_STEEL),bx,FL+26,bz); bale.rotation.z=0;}
+
+// second 4 gal bucket for dry goods, standing on the wet locker by the door, held by the same kind of band
+const bucket2G=new THREE.Group(); fixedG.add(bucket2G);
+{const bx=60-111, bz=-27;
+ put(bucket2G,slab(10,10,12.4,1.2,.3,I_BUCK),bx,FL+31,bz); put(bucket2G,slab(10.6,10.6,1.6,1.4,.3,I_LID),bx,FL+43.4,bz);
+ [[0,5.15,10.6,.25],[0,-5.15,10.6,.25],[5.15,0,.25,10.6],[-5.15,0,.25,10.6]].forEach(([dx,dz,w,d])=>put(bucket2G,new THREE.Mesh(new THREE.BoxGeometry(w,1,d),I_STEEL),bx+dx,FL+38,bz+dz));
+ put(bucket2G,new THREE.Mesh(new THREE.TorusGeometry(4.4,.18,6,24,Math.PI),I_STEEL),bx,FL+43,bz);}
+
+const NOTES={day:'Day: dinette for four. The table drops to make the bed.',
+  work:'Work: the curb settee is the chart table seat, with a swing-in desk and a work light.',
+  night:'Night: one berth, 6 ft 4 in long and 60 to 69 in wide. The bucket stands where the foot of the berth goes, so it comes out at night. Where it goes then is still open.'};
+let iMode='day';
+function setMode(m){iMode=m; dayG.visible=m!=='night'; workG.visible=m==='work'; nightG.visible=m==='night'; bucketG.visible=m!=='night';
+  document.querySelectorAll('#modes button').forEach(b=>b.classList.toggle('on',b.dataset.m===m));
+  document.getElementById('modeNote').textContent=NOTES[m];}
+setMode('day');
+const roomPlane=new THREE.Plane(new THREE.Vector3(0,-1,0),CUT_Y);
+let iLook='above';
+function applyClip(){const ins=document.getElementById('inside').checked&&iLook==='above', cut=document.getElementById('cut').checked;
+  const lidSet=new Set(lidMats.concat([M_CANVAS,vent.material])), seen=new Set();
+  root.traverse(o=>{if(!o.isMesh) return; for(let p=o;p;p=p.parent) if(p===interior) return;
+    (Array.isArray(o.material)?o.material:[o.material]).forEach(m=>seen.add(m));});
+  seen.forEach(m=>{const pl=[]; if(ins) pl.push(roomPlane); if(cut&&lidSet.has(m)) pl.push(cutPlane); m.clippingPlanes=pl.length?pl:null; m.needsUpdate=true;});
+  roof.visible=!ins;}
+
 /* ---------------- Cameras / controls ---------------- */
 const TARGET=new THREE.Vector3(16,40,0);
 const persp=new THREE.PerspectiveCamera(35,1,1,5000);
 const ortho=new THREE.OrthographicCamera(-1,1,1,-1,-2000,5000);
-let cam=persp, controls, tween=null;
+let cam=persp, controls, tween=null, wide=false;
 function makeControls(){if(controls) controls.dispose();
   controls=new THREE.OrbitControls(cam,canvas); controls.target.copy(TARGET); controls.enableDamping=true; controls.dampingFactor=.1;
   controls.maxPolarAngle=Math.PI*.97; controls.update();
   controls.addEventListener('start',()=>{tween=null; document.querySelectorAll('#views button').forEach(b=>b.classList.remove('on'));});}
-const DIRS={front:[1,0,0],rear:[-1,0,0],side:[0,0,1],road:[0,0,-1],top:[0,1,.002],iso:[-1,.5,.95],exp:[-.75,.85,1.1],isoF:[1.05,.45,.85]};
+const DIRS={inside:[-.62,1.3,.85],front:[1,0,0],rear:[-1,0,0],side:[0,0,1],road:[0,0,-1],top:[0,1,.002],iso:[-1,.5,.95],exp:[-.75,.85,1.1],isoF:[1.05,.45,.85]};
 persp.position.copy(TARGET).add(new THREE.Vector3(...DIRS.iso).normalize().multiplyScalar(360));
 makeControls();
 function resize(){const w=innerWidth,h=innerHeight; renderer.setSize(w,h,false);
-  persp.aspect=w/h; persp.fov=w/h<1?Math.min(70,35/Math.sqrt(w/h)*1.1):35; persp.updateProjectionMatrix();
+  persp.aspect=w/h; persp.fov=(w/h<1?Math.min(70,35/Math.sqrt(w/h)*1.1):35)*(wide?2:1); persp.fov=Math.min(persp.fov,95); persp.updateProjectionMatrix();
   const half=95; ortho.left=-half*w/h; ortho.right=half*w/h; ortho.top=half; ortho.bottom=-half; ortho.updateProjectionMatrix();}
 addEventListener('resize',resize); resize();
 
@@ -773,7 +883,7 @@ function goView(v,tgt,dd){const d=new THREE.Vector3(...DIRS[v]).normalize(); tgt
   let dth=s1.theta-s0.theta; dth=Math.atan2(Math.sin(dth),Math.cos(dth)); // shortest way round
   tween={t:0,s0,s1,dth,fromT:controls.target.clone(),toT:tgt.clone(),z0:cam.zoom};
   document.querySelectorAll('#views button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));}
-document.getElementById('views').addEventListener('click',e=>{const v=e.target.dataset&&e.target.dataset.v; if(v) goView(v);});
+document.getElementById('views').addEventListener('click',e=>{const v=e.target.dataset&&e.target.dataset.v; if(!v) return; if(wide){wide=false; resize();} goView(v);});
 
 document.getElementById('roof').addEventListener('change',e=>{liftTarget=e.target.checked?LIFT_MAX:0;});
 document.getElementById('ortho').addEventListener('change',e=>{const next=e.target.checked?ortho:persp;
@@ -787,16 +897,30 @@ const hiddenForExplode=[];
 function setAssembledVisible(on){if(!on){root.children.forEach(c=>{if(c!==exGrp&&c.visible){hiddenForExplode.push(c); c.visible=false;}});}
   else {hiddenForExplode.splice(0).forEach(c=>c.visible=true);}}
 document.getElementById('explode').addEventListener('change',e=>{const on=e.target.checked; explodeTarget=on?1:0;
+  if(on&&document.getElementById('inside').checked){document.getElementById('inside').checked=false; interior.visible=false; applyClip();}
   if(on){setAssembledVisible(false); exGrp.visible=true; goView('exp',new THREE.Vector3(0,92,0),600);}});
 document.getElementById('sep').addEventListener('change',e=>{sepTarget=e.target.checked?-18:0; if(e.target.checked) goView('iso');});
 // section view: cut the pop-top lengthwise down the middle to show the layers
 renderer.localClippingEnabled=true;
 const cutPlane=new THREE.Plane(new THREE.Vector3(0,0,-1),0);
 document.getElementById('cut').addEventListener('change',e=>{const on=e.target.checked;
-  lidMats.concat([M_CANVAS,vent.material]).forEach(m=>{m.clippingPlanes=on?[cutPlane]:null; m.needsUpdate=true;});
+  applyClip();
   lidSection.visible=on;
   // close-up on the rear end of the cut lid, where the top panel turns down into the skirt
   if(on){const xr=ROOF_X-POP_L/2+4; goView('side',new THREE.Vector3(xr,YT+lift+rise(xr)+2,0),28);}});
+
+// inside view: lift the top off above the window sills and show the layout
+const IN_TGT=new THREE.Vector3(2,FL+12,0);
+function lookFrom(l){iLook=l; document.querySelectorAll('#looks button').forEach(b=>b.classList.toggle('on',b.dataset.l===l));
+  wide=(l==='door'&&interior.visible); resize(); applyClip(); if(!interior.visible) return;
+  if(l==='above') goView('inside',IN_TGT,250);
+  else {const eye=new THREE.Vector3(-50,FL+52,-6), t=new THREE.Vector3(30,FL+26,2); DIRS.door=eye.clone().sub(t).toArray(); goView('door',t,eye.distanceTo(t));}}
+function showInside(on){interior.visible=on; lookFrom(iLook);}
+document.getElementById('inside').addEventListener('change',e=>{if(e.target.checked&&document.getElementById('explode').checked){document.getElementById('explode').click();} showInside(e.target.checked);});
+document.getElementById('looks').addEventListener('click',e=>{const l=e.target.dataset&&e.target.dataset.l; if(!l) return;
+  const c=document.getElementById('inside'); if(!c.checked){c.checked=true; interior.visible=true;} lookFrom(l);});
+document.getElementById('modes').addEventListener('click',e=>{const m=e.target.dataset&&e.target.dataset.m; if(!m) return; setMode(m);
+  const c=document.getElementById('inside'); if(!c.checked){c.checked=true; showInside(true);}});
 
 /* ---------------- Loop ---------------- */
 let last=performance.now();
