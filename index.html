@@ -47,7 +47,7 @@ td.w{font-weight:600}
 <!-- edition-mark --><style>
 #pubmark{position:fixed;right:12px;top:14px;z-index:4;color:#5b6670;font:12px/1.3 system-ui,"Segoe UI",sans-serif;pointer-events:none;white-space:nowrap}
 
-</style><div id="pubmark" data-edition="public">Public edition · update 3 · Dec 27, 2026</div><!-- /edition-mark -->
+</style><div id="pubmark" data-edition="public">Public edition · update 4 · Dec 28, 2026</div><!-- /edition-mark -->
 <canvas id="c" tabindex="0"></canvas>
 <button id="tog">Controls &amp; specs</button>
 <div id="ui">
@@ -836,8 +836,8 @@ blk(fixedG,-40,101,19.5,20,0,30,I_CAB); blk(fixedG,-40,101,19.5,20,30,31,I_DARK)
 // pantry, starboard
 blk(fixedG,12,77,28,12,0,48,I_CAB); blk(fixedG,12,77,28,12,48,49,I_TOP);
 // head, starboard rear: potty and a curtain on a rod
-put(fixedG,slab(14,11,15,3.5,.5,I_POT),60-104,FL+.45,23.5);
-put(fixedG,slab(12,9.5,1,3,.3,I_POT),60-104,FL+15.45,23.5);
+put(fixedG,slab(14,11,15,3.5,.5,I_POT),60-104,FL+.45,21.4);
+put(fixedG,slab(12,9.5,1,3,.3,I_POT),60-104,FL+15.45,21.4);
 rod(fixedG,PV(12,89,52),PV(12,118,52),.3,I_STEEL);
 {const g=new THREE.PlaneGeometry(28,46,56,1), p=g.attributes.position; for(let i=0;i<p.count;i++) p.setZ(i,.7*Math.sin(p.getX(i)*1.3));
  g.computeVertexNormals(); put(fixedG,new THREE.Mesh(g,I_CURT),60-103,FL+28.5,12);}
@@ -870,7 +870,7 @@ blk(nightG,-26,5,22,13,20,23,I_PIL); blk(nightG,4,5,22,13,20,23,I_PIL);
 
 // second 4 gal bucket for dry goods, standing on the wet locker by the door, held by the same kind of band
 const bucket2G=new THREE.Group(); fixedG.add(bucket2G);
-{const bx=60-111, bz=-27;
+{const bx=60-106.4, bz=-24.3; // tight to the wet locker's front end: the wall curves in toward the door
  put(bucket2G,slab(10,10,12.4,1.2,.3,I_BUCK),bx,FL+31,bz); put(bucket2G,slab(10.6,10.6,1.6,1.4,.3,I_LID),bx,FL+43.4,bz);
  [[0,5.15,10.6,.25],[0,-5.15,10.6,.25],[5.15,0,.25,10.6],[-5.15,0,.25,10.6]].forEach(([dx,dz,w,d])=>put(bucket2G,new THREE.Mesh(new THREE.BoxGeometry(w,1,d),I_STEEL),bx+dx,FL+38,bz+dz));
  put(bucket2G,new THREE.Mesh(new THREE.TorusGeometry(4.4,.18,6,24,Math.PI),I_STEEL),bx,FL+43,bz);}
