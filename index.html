@@ -47,7 +47,7 @@ td.w{font-weight:600}
 <!-- edition-mark --><style>
 #pubmark{position:fixed;right:12px;top:14px;z-index:4;color:#5b6670;font:12px/1.3 system-ui,"Segoe UI",sans-serif;pointer-events:none;white-space:nowrap}
 
-</style><div id="pubmark" data-edition="public">Public edition · update 4 · Dec 28, 2026</div><!-- /edition-mark -->
+</style><div id="pubmark" data-edition="public">Public edition · update 5 · Dec 28, 2026</div><!-- /edition-mark -->
 <canvas id="c" tabindex="0"></canvas>
 <button id="tog">Controls &amp; specs</button>
 <div id="ui">
@@ -824,7 +824,7 @@ function put(parent,mesh,x,y,z){mesh.position.set(x,y,z); mesh.castShadow=mesh.r
 const fixedG=new THREE.Group(), dayG=new THREE.Group(), workG=new THREE.Group(), nightG=new THREE.Group(), bucketG=new THREE.Group();
 [fixedG,dayG,workG,nightG,bucketG].forEach(g=>interior.add(g));
 // floor: deck everywhere, coin-rubber sole down the walkway and companionway
-blk(fixedG,-40,-2,80,125,0,.3,I_DECK); blk(fixedG,-12,23,24,97,.3,.45,I_SOLE); blk(fixedG,-20,101,8,19,.3,.45,I_SOLE);
+blk(fixedG,-40,-2,80,125,0,.3,I_DECK); blk(fixedG,-12,23,24,97,.3,.45,I_SOLE); blk(fixedG,-18.75,101,6.75,19,.3,.45,I_SOLE);
 // bench bases (bow and both settees); the port base covers the wheel well and carries the bucket
 blk(fixedG,-40,0,80,23,0,14,I_CAB); blk(fixedG,-40,23,28,54,0,14,I_CAB); blk(fixedG,12,23,28,54,0,14,I_CAB);
 // galley, port: counter with sink and induction burner
@@ -832,7 +832,7 @@ blk(fixedG,-40,77,28,24,0,35,I_CAB); blk(fixedG,-40,77,28,24,35,36.5,I_TOP);
 put(fixedG,new THREE.Mesh(new THREE.CylinderGeometry(4,4,.3,24),I_DARK),60-83,FL+36.55,-22);
 blk(fixedG,-27.5,88.5,11,6,36.5,37,I_DARK);
 // wet (boot) locker by the door, grated top
-blk(fixedG,-40,101,19.5,20,0,30,I_CAB); blk(fixedG,-40,101,19.5,20,30,31,I_DARK);
+blk(fixedG,-40,101,21.25,20,0,30,I_CAB); blk(fixedG,-40,101,21.25,20,30,31,I_DARK);
 // pantry, starboard
 blk(fixedG,12,77,28,12,0,48,I_CAB); blk(fixedG,12,77,28,12,48,49,I_TOP);
 // head, starboard rear: potty and a curtain on a rod
