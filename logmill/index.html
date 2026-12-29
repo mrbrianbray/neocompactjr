@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Log milling optimizer</title>
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#17382a">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self';script-src 'self' 'unsafe-inline';style-src 'self' 'unsafe-inline';img-src 'self' data: blob:;connect-src 'self';object-src 'none';base-uri 'none';form-action 'none'">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<style>
+@font-face{font-family:"Work Sans";font-weight:400;font-display:swap;src:url(fonts/work-sans-400.woff2) format("woff2")}
+@font-face{font-family:"Work Sans";font-weight:600;font-display:swap;src:url(fonts/work-sans-600.woff2) format("woff2")}
+@font-face{font-family:"Zilla Slab";font-weight:600;font-display:swap;src:url(fonts/zilla-slab-600.woff2) format("woff2")}
+@font-face{font-family:"Zilla Slab";font-weight:700;font-display:swap;src:url(fonts/zilla-slab-700.woff2) format("woff2")}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#121a15);--ink:light-dark(#18231c,#eef3ee);--mute:light-dark(#526057,#a9b8ad);--line:light-dark(#b9c4bb,#3c4c41);--field:light-dark(#f3f6f2,#1b2720);--go:light-dark(#1f4a31,#8fd0a5);--warn:light-dark(#a3260f,#ff9d85)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Work Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,.big{font-family:"Zilla Slab",Rockwell,serif;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,5vw,48px)}h2{font-size:26px;margin-bottom:12px}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}.in{max-width:1240px;margin:auto}
+.top{background:#17382a;color:#f3f7f1}.top p{margin:8px 0 0;max-width:62ch;color:#cfdfd2}
+.stage{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:20px 40px;align-items:center;margin-top:18px}
+#log{width:100%;height:auto;display:block;max-height:640px}
+.figs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.big{font-size:clamp(34px,5vw,54px);font-weight:700}.figs span{display:block;color:#cfdfd2;font-size:15px}
+#est{margin:18px 0 0;font-weight:600}.chk{display:flex;gap:10px;align-items:center;min-height:44px;font-weight:600}.chk input{width:24px;min-height:24px;height:24px;flex:none}
+#msg{margin:18px 0 0;font-weight:600;color:#ffd9a0}
+.nav{display:flex;gap:10px;align-items:center;margin-top:18px;flex-wrap:wrap}
+.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px 36px}
+@media(max-width:1000px){.cols{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.cols>:last-child{grid-column:1/-1}}
+@media(max-width:640px){#ask{min-height:6em!important}#ed{max-height:58vh}.stage,.cols{grid-template-columns:minmax(0,1fr)}}
+label{display:block;font-size:15px;margin-bottom:10px}
+input,select{display:block;width:100%;min-height:44px;font:16px "Work Sans",sans-serif;padding:6px 10px;border:1px solid var(--line);border-radius:4px;background:var(--field);color:var(--ink)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 12px}.two label{display:flex;flex-direction:column;justify-content:flex-end}
+button{font:600 16px "Work Sans",sans-serif;min-height:44px;padding:0 16px;border-radius:4px;border:1px solid currentColor;background:transparent;color:inherit;cursor:pointer}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:3px solid #e0a052;outline-offset:2px}
+.row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) 44px;gap:6px;margin-bottom:6px;align-items:center}
+.row.h{font-size:14px;color:var(--mute);margin-bottom:4px}.row input{padding:6px}.row button{padding:0;border-color:var(--line)}
+.got{font-size:14px;color:var(--mute);margin:-2px 0 8px}.got.no{color:var(--warn);font-weight:600}
+.sub{display:grid;grid-template-columns:minmax(0,150px) minmax(0,1fr);gap:10px;align-items:center;margin-bottom:16px}.sub .got{margin:0}.rs{grid-column:1/-1;margin:0}[hidden]{display:none!important}
+.note{font-size:14px;color:var(--mute);margin:8px 0}
+ol{padding-left:24px;margin:0}li{margin:7px 0;max-width:68ch}
+.plan{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 48px}@media(max-width:760px){.plan{grid-template-columns:minmax(0,1fr)}}
+.photo{border-bottom:1px solid var(--line)}.ph{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:20px 40px;align-items:start}#ask{min-height:3em;font-weight:600;margin:0 0 10px;max-width:60ch}
+#edbox{position:relative}#tip{position:absolute;z-index:1;top:8px;left:8px;right:8px;margin:0;padding:10px 14px;border-radius:4px;background:#17382a;color:#fff;font-weight:600;pointer-events:none}.wait{opacity:.6}.empty>.plain{order:0}.empty{display:flex;flex-direction:column}.empty>*{order:1}.empty>.nav{order:0;margin:0 0 18px}
+.seg{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}.seg button{padding:0 12px;border-color:var(--line)}.seg [aria-pressed=true]{background:#1f4a31;color:#fff;border-color:#1f4a31}.rdr{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:12px;min-height:44px}.three{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0 8px;max-width:520px}
+.zoom{margin-top:10px;gap:8px}.zoom button{padding:0 12px}
+#ed{display:block;width:100%;height:auto;max-height:66vh;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:pan-y;cursor:crosshair;background:#222}
+.file{position:relative;display:inline-flex;align-items:center;min-height:44px;padding:0 16px;margin:0;border-radius:4px;background:#1f4a31;color:#fff;font-weight:600;font-size:16px;cursor:pointer}.file.alt{background:none;color:inherit;border:1px solid currentColor}.file input{position:absolute;inset:0;opacity:0;cursor:pointer}.file:focus-within{outline:3px solid #e0a052;outline-offset:2px}
+.savebar{display:flex;flex-wrap:wrap;gap:10px;align-items:end}.savebar label{flex:1 1 220px;max-width:380px;margin:0}.go{background:#1f4a31;color:#fff}
+.sv{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;border-top:1px solid var(--line);padding:10px 0}.sv div{flex:1 1 220px;overflow-wrap:anywhere}.sv small{display:block;font-size:14px;color:var(--mute)}
+.steps{border-top:1px solid var(--line)}
+</style></head><body>
+<section class="band" id="scan" hidden><div class="in"><h2 id="scanq"></h2>
+<div class="nav" id="scanlog" hidden><button id="scankeep" type="button">Keep working on it</button><button id="scannew" type="button" class="go">Start a new log</button></div>
+<div class="nav" id="scancode" hidden><b class="big" style="font-family:inherit" id="scanpc"></b><button id="scannext" type="button" class="go">Next, the photo</button></div>
+<div id="scanloc" hidden><div class="nav"><button id="scansame" type="button" hidden></button><button id="scangps" type="button" class="go">Use my location</button><button id="scanskip" type="button">Skip</button></div>
+<div class="savebar" style="margin-top:14px"><label>Or enter it: a name, lat/long or Plus Code<input id="scantext" type="text" maxlength="120" autocomplete="off"></label><button id="scanok" type="button">Use this</button></div><p class="note" id="scanmsg" role="status"></p></div></div></section>
+<header class="band top"><div class="in">
+<h1>Log milling optimizer</h1>
+<p>Development version, draft 19, bandsaw mills. The lumber list and log below are placeholders. Change any number and the plan updates.</p>
+<div class="stage"><svg id="log" role="img" aria-label="Cutting pattern on the small end of the log"></svg>
+<div><div class="figs"><div><b class="big" id="fN"></b><span id="fNl"></span></div><div><b class="big" id="fY"></b><span>of the log wood becomes your lumber</span></div><div><b class="big" id="fV"></b><span id="fVl"></span></div><div><b class="big" id="fK"></b><span>becomes sawdust</span></div><div><b class="big" id="fS"></b><span id="fSl"></span></div></div>
+<p id="est" role="status" hidden></p><p id="msg" role="status"></p>
+<div class="nav"><button id="prev" type="button">Previous log</button><span id="which"></span><button id="next" type="button">Next log</button></div></div></div>
+</div></header>
+<main>
+<div class="band" id="newver" hidden style="padding-bottom:0"><div class="in nav" style="margin:auto"><b>A newer version is ready.</b><button id="reload" type="button">Load it</button></div></div>
+<section class="band photo"><div class="in"><h2>Photos of the log ends</h2>
+<div class="seg" role="group" aria-label="Which end"><button id="e0" type="button"></button><button id="e1" type="button"></button></div>
+<p id="ask" role="status"></p>
+<div class="seg" id="steps" role="group" aria-label="What the dots are for" hidden><button id="st0" type="button"></button><button id="st1" type="button"></button><button id="st2" type="button"></button></div>
+<div class="nav" style="margin:0 0 10px"><button id="allrim" type="button" class="go" hidden>Use every dot as outline</button></div>
+<div class="three" id="ruler" hidden><label>Dot 1 reads<input id="m0" type="number" step="any" inputmode="decimal"></label><label>Dot 2 reads<input id="m1" type="number" step="any" inputmode="decimal"></label><label>Dot 3 reads<input id="m2" type="number" step="any" inputmode="decimal"></label><label>Units<select id="unit"><option value="in">in</option><option value="mm">mm</option></select></label><div class="rdr"><button id="rdr" type="button">Read the Ruler</button><span id="rmsg" role="status"></span></div></div>
+<label class="chk" id="burbox" hidden><input id="bur" type="checkbox">Part of this end is buried or hidden</label>
+<div class="ph"><div id="edbox" hidden><p id="tip" role="status" hidden></p><svg id="ed" role="img" aria-label="Your log photo. Touch or click to place points."><image id="pi"/><g id="pg"></g><g id="lg" visibility="hidden"><clipPath id="lp"><circle id="lc"/></clipPath><g clip-path="url(#lp)"><image id="li"/></g><g id="lo"></g></g></svg>
+<div class="nav zoom"><button id="zin" type="button">Zoom in</button><button id="zout" type="button">Zoom out</button><button id="zfit" type="button">Whole photo</button><button id="pundo" type="button">Undo last dot</button><button id="ddel" type="button" disabled>Delete picked dot</button></div></div>
+<div id="side">
+<label id="plain" class="plain" hidden>Nothing opened? Try this one instead.<input id="pfile" type="file"></label>
+<div id="onebox" hidden><label class="file" id="addend" style="margin-bottom:14px"><span id="atxt"></span><input type="file"></label><div class="two"><label>If you can't photograph the other end<select id="other"><option value="taper">Guess from taper</option><option value="unsure">Not sure which end this is</option><option value="measured">Size typed in below</option></select></label><label id="tapbox">Taper, in per 8 ft<input id="taper" type="number" min="0" max="12" step="0.25" inputmode="decimal"></label></div></div><label id="topbox" style="max-width:380px">Buried, or no photo? Heart to top edge, in<input id="top" type="number" min="1" max="45" step="0.25" inputmode="decimal"></label><p class="note" id="pnote"></p>
+<div class="nav"><label class="file" id="pickl"><span id="ftxt">Choose or take a photo</span><input type="file"></label><button id="demo" type="button">Try a drawn example</button><button id="pagain" type="button" hidden>Start dots over</button><button id="pdel" type="button" hidden>Remove photo</button></div></div></div></div></section>
+<section class="band photo"><div class="in"><h2>Saved logs</h2>
+<div class="savebar"><label>Name for this log<input id="lname" type="text" maxlength="80" placeholder="Fir log 1" autocomplete="off"></label><button id="save" type="button" class="go" disabled>Save this log</button><button id="saveas" type="button" hidden>Save as a new log</button></div>
+<p class="note" id="smsg" role="status">Looking for saved logs…</p><div id="saved"></div>
+<div class="nav"><button id="bsave" type="button">Save a backup file</button><label class="file alt">Load a backup file<input id="bload" type="file" accept=".json,application/json"></label></div><p class="note" id="bmsg" role="status">Logs, photos and locations stay on this device. A backup file moves them to another one.</p><p class="note" id="off" role="status"></p></div></section>
+<section class="band"><div class="in cols">
+<div><h2>Log</h2>
+<div class="two"><label>Small end, in<input id="d1" type="number" min="3" max="80" step="0.25"></label><label>Large end, in<input id="d2" type="number" min="3" max="90" step="0.25"></label></div>
+<label>Length, ft<input id="len" type="number" min="1" max="60" step="0.25"></label>
+<label>Location: a name, lat/long or Plus Code<input id="place" type="text" maxlength="120" autocomplete="off" placeholder="North pile"></label>
+<div class="nav" style="margin:0 0 6px"><button id="here" type="button" hidden>Use my location</button></div><p class="note" id="pcode" role="status" hidden></p>
+<p class="note">Measure inside the bark. Tracing an end fills in its size. Without photos the plan assumes a straight, round log, and more logs of the same size if one isn't enough.</p></div>
+<div><h2>Mill</h2>
+<label>Mill<select id="mill"></select></label>
+<div class="two"><label>Kerf (width of cut), in<input id="kerf" type="number" min="0.02" max="0.5" step="0.005"></label><label>Largest log, in<input id="maxd" type="number" min="4" step="0.5"></label><label>Widest cut, in<input id="maxw" type="number" min="4" step="0.5"></label><label>Deepest cut, in<input id="maxh" type="number" min="1" step="0.5" placeholder="not listed"></label><label>Longest log, ft<input id="maxl" type="number" min="1" step="0.25"></label><label>Lowest cut above bed, in<input id="low" type="number" min="0" step="0.25" placeholder="not listed"></label></div>
+<p class="note" id="mnote"></p></div>
+<div><h2>Lumber list</h2>
+<label>Grain for the whole list<select id="grain"><option value="any">Any grain, most lumber</option><option value="prefer">Most vertical grain, without extra logs</option><option value="only">Only vertical grain, even with more logs</option><option value="mixed" disabled>Set size by size</option></select></label>
+<div class="row h"><span>Thick, in</span><span>Wide, in</span><span>Long, ft</span><span>Pieces</span><span></span></div>
+<div id="rows"></div>
+<div class="nav" style="margin:10px 0 14px"><button id="add" type="button">Add a size</button><button id="undo" type="button" disabled>Undo remove</button><button id="reset" type="button">Start a new log</button></div>
+<div class="two"><label>Cut sizes<select id="dress"><option value="full">Full: a 2x6 is 2 by 6</option><option value="store">Store: a 2x6 is 1.5 by 5.5</option></select></label><label>Extra for drying and planing, in<input id="extra" type="number" min="0" max="1" step="0.0625"></label></div></div>
+</div></section>
+<section class="band steps"><div class="in"><h2 id="sh"></h2><div class="plan"><div><h3>First, slice the log</h3><ol id="s1"></ol></div><div><h3>Then stand each slice on edge and rip it</h3><ol id="s2"></ol></div></div>
+<div class="nav"><button id="copy" type="button">Copy this plan</button><span id="cp" role="status"></span></div>
+<p class="note">Heights are measured from the bed to the underside of the cut, with the small end raised so the heart is level. Dashed lines on a cant show which way to resaw it. Striped boards are vertical grain: rings meet both wide faces at 45 degrees or more, the American Softwood Lumber Standard's definition. Without a photo, this assumes a round log with the heart in the center. With one end traced, the plan uses that shape and heart all along the log. With both, a board has to fit inside both outlines, lined up on the heart. In the drawing the white outline is the small end and the dashed yellow one is the large end. A dotted outline is a guess. For a buried log the middle guess is round with the heart in the center. The low and high guesses put the heart a fifth of the radius off center, or move the hidden side in or out when about half the end shows. When the big or small end is unknown, the cuts treat it as the big end, which is the cautious way. Those allowances and the 1 in taper are my assumptions. Not covered yet: crooked logs, knots, rot, keeping the heart out of a board, chainsaw and circular mills.</p></div></section>
+</main>
+<script>
+// Stand-ins for the parts Claude's page host provides: saved logs and photos live in this browser's own database.
+{const ask=r=>new Promise((y,n)=>{r.onsuccess=()=>y(r.result);r.onerror=()=>n(r.error)});let D;
+const open=()=>D||(D=new Promise((y,n)=>{const r=indexedDB.open('logmill',1);r.onupgradeneeded=()=>{r.result.createObjectStore('logs');r.result.createObjectStore('photos')};r.onsuccess=()=>y(r.result);r.onerror=()=>{D=null;n(r.error)}}));
+const tx=async(s,m,f)=>{const t=(await open()).transaction(s,m),done=new Promise((y,n)=>{t.oncomplete=y;t.onabort=t.onerror=()=>n(t.error||{message:'This device is out of room.'})}),v=await ask(f(t.objectStore(s)));await done;return v};
+const subs=[],all=async s=>{const t=(await open()).transaction(s).objectStore(s),[k,v]=await Promise.all([ask(t.getAllKeys()),ask(t.getAll())]);return k.map((x,i)=>[x,v[i]])};
+const snap=async()=>{const r=await all('logs');return{docs:r.map(([id,d])=>({id,data:()=>d}))}},tell=async()=>{const s=await snap();subs.forEach(f=>f(s))};
+const url=async id=>{const b=await tx('photos','readonly',s=>s.get(id));if(!b)throw 0;return new Promise((y,n)=>{const f=new FileReader();f.onload=()=>y(f.result);f.onerror=n;f.readAsDataURL(b)})};
+const put=(id,b)=>tx('photos','readwrite',s=>s.put(b,id));
+const db={doc:p=>{const id=p.split('/')[1];return{set:async d=>{await tx('logs','readwrite',s=>s.put(d,id));navigator.storage?.persist?.().catch(()=>{});await tell()},delete:async()=>{await tx('logs','readwrite',s=>s.delete(id));await tell()}}},collection:()=>({onSnapshot:(f,bad)=>{subs.push(f);snap().then(f,bad)}})};
+const assets={upload:async b=>{const id=crypto.randomUUID();await put(id,b);return{id}},delete:id=>tx('photos','readwrite',s=>s.delete(id))};
+window.LOGWEB={url,put,all,db,tell};window.claude={use:async n=>n==='db'?(await open(),db):n==='assets'?assets:null}}
+</script>
+<script>
+// The parts only this web version has: the question asked after scanning a log card, backup files, and working offline.
+{const $=i=>document.getElementById(i),W=window.LOGWEB;
+W.ready=A=>{
+ const Q=new URLSearchParams(location.search).has('card'),box=$('scan'),done=()=>{box.hidden=true;history.replaceState(null,'',location.pathname);document.querySelector('.photo').scrollIntoView()},code=()=>{const f=A.findPlace(A.S().loc);if(!f){done();return}$('scanloc').hidden=true;$('scancode').hidden=false;$('scanq').textContent='Write this on the card for this pile';$('scanpc').textContent=A.code(...f.p)};
+ const showStep=n=>{$('scanlog').hidden=n!==1;$('scanloc').hidden=n!==2;if(n===1)$('scanq').textContent=`${A.S().sname?`"${A.S().sname}"`:'A log'} is still open. Same log, or a new one?`;else{const l=A.S().loc;$('scanq').textContent='Where are the logs?';$('scansame').hidden=!l;$('scansame').textContent='Same place: '+(l||'');$('scangps').hidden=!navigator.geolocation}};
+ if(Q){box.hidden=false;showStep(A.busy()?1:2)}
+ $('scankeep').addEventListener('click',done);A.sure('scannew','Lose unsaved work?',()=>{A.anew();showStep(2)});$('scansame').addEventListener('click',done);$('scannext').addEventListener('click',done);
+ $('scangps').addEventListener('click',()=>{$('scanmsg').textContent='Looking for your location…';A.locate(ok=>{$('scanmsg').textContent=ok?'':'That didn\'t work. Type the location in instead.';if(ok)code();else $('scantext').focus()})});
+ const typed=()=>{const t=$('scantext').value;if(!t.trim()){$('scantext').focus();return}A.setPlace(t);$('place').value=A.S().loc||'';code()};$('scanok').addEventListener('click',typed);$('scantext').addEventListener('keydown',e=>{if(e.key==='Enter')typed()});$('scanskip').addEventListener('click',done);
+ const out=t=>$('bmsg').textContent=t;
+ $('bsave').addEventListener('click',async()=>{try{const logs=await W.all('logs');if(!logs.length){out('There are no saved logs to back up yet.');return}const photos={};for(const[id]of await W.all('photos'))photos[id]=await W.url(id);
+  const f=new Blob([JSON.stringify({app:'logmill',v:1,at:Date.now(),logs:Object.fromEntries(logs),photos})],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(f);a.download='log-backup-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);out(`Backup made with ${logs.length} ${logs.length===1?'log':'logs'}.`)}catch(e){out('The backup didn\'t work. Try again.')}});
+ $('bload').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const o=JSON.parse(await f.text()),id=/^[\w-]{8,64}$/,img=/^data:image\/(jpeg|png);base64,[\w+/=]+$/;if(o.app!=='logmill'||!o.logs)throw 0;const have=new Map(await W.all('logs')),pics=new Set((await W.all('photos')).map(x=>x[0]));let n=0,kept=0;
+  for(const[k,l]of Object.entries(o.logs)){if(!id.test(k)||typeof l?.name!=='string'||typeof l.state!=='string')continue;if(have.has(k)&&Number(have.get(k).at)>=Number(l.at)){kept++;continue}
+   for(const p of[l.photo,l.photo2])if(p&&!pics.has(p)&&id.test(p)&&img.test(o.photos?.[p])){const[h,b]=o.photos[p].split(','),t=atob(b);await W.put(p,new Blob([Uint8Array.from(t,c=>c.charCodeAt(0))],{type:h.slice(5).split(';')[0]}));pics.add(p)}
+   const s=x=>typeof x==='string'?x:'';await W.db.doc('logs/'+k).set({name:l.name.slice(0,80),at:Number(l.at)||0,note:s(l.note),state:l.state,photo:s(l.photo),dots:s(l.dots),photo2:s(l.photo2),dots2:s(l.dots2)});n++}
+  out(`Added ${n} ${n===1?'log':'logs'}.${kept?` ${kept} were already here.`:''}`)}catch(x){out('That file isn\'t a log backup, or this device is out of room.')}});
+ if('serviceWorker'in navigator){const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>$('off').textContent='Ready to use without internet on this device.',()=>{});navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)$('newver').hidden=false})}
+ $('reload').addEventListener('click',()=>location.reload())}}
+</script>
+<script>
+{
+/*CORE*/
+const dressed=(n,wide)=>n<=1?n*.75:n<8||wide===0?n-.5:n-.75;
+function sizes(list,dress,extra){return list.map((p,i)=>{let a=Math.min(p.t,p.w),b=Math.max(p.t,p.w),A=a,B=b;
+ if(dress==='store'){A=dressed(a,0);B=dressed(b,a<5?1:0)}
+ return{i,a:A+extra,b:B+extra,l:p.l,q:p.q,g:p.g||'any',rs:p.t===p.w&&(p.g||'any')!=='any'&&p.rs>0&&p.rs<=A+extra?p.rs:0,name:p.t+'x'+p.w}})}
+// Vertical grain (PS 20): rings meet the wide faces at 45 degrees or more, across both faces. Heart at 0,0.
+// Returns the share of the two wide faces that meets it. Squares have no wide face, so they return null.
+const over=(a,b,t)=>Math.max(0,Math.min(b,t)-Math.max(a,-t));
+function vgShare(x,w,y,h){if(Math.abs(w-h)<1e-9)return null;const[s0,s1,t0,t1]=w>h?[x,x+w,y,y+h]:[y,y+h,x,x+w];
+ return 1-(over(s0,s1,Math.abs(t0))+over(s0,s1,Math.abs(t1)))/(2*(s1-s0))}
+// A square cant is graded by the boards resawn from it, cut whichever way gives more vertical grain.
+function resaw(x,y,c,t,k){const n=Math.floor((c+k+1e-9)/(t+k)),o=(c-n*t-(n-1)*k)/2;let up=0,flat=0;
+ for(let j=0;j<n;j++){const d=o+j*(t+k);if(t>=c-1e-9)continue;if(isVG(vgShare(x+d,t,y,c)))up++;if(isVG(vgShare(x,c,y+d,t)))flat++}return{n,o,ok:Math.max(up,flat),up:up>=flat}}
+const grade=(p,x,w,y,h,k)=>p.rs?(z=>z.ok/z.n)(resaw(x,y,h,p.rs,k)):vgShare(x,w,y,h);
+const isVG=v=>v!==null&&v>.999;
+// The small end as a shape around the heart (0,0): a circle, or the outline tapped on a photo. grow = large end over small end.
+function shape(L){const grow=Math.max(1,L.d2/L.d1),out=Z=>{const K=Z.grow;Object.assign(Z,{LO:Z.lo*K,HI:Z.hi*K,XLO:Z.xlo*K,XHI:Z.xhi*K,wide:y=>{const c=Z.at(y/K);return c?(c[1]-c[0])*K:0},mean:y=>{let s=0;for(let j=0;j<8;j++){const q=1+(K-1)*(j+.5)/8,c=Z.at(y/q);s+=c?(c[1]-c[0])*q:0}return s/8},vol:Z.area*(1+K+K*K)/3});return Z};
+ if(!L.pts){const r=L.d1/2,w=y=>Math.abs(y)>=r?null:Math.sqrt(r*r-y*y);
+  return out({round:true,grow,lo:-r,hi:r,xlo:-r,xhi:r,area:Math.PI*r*r,at:y=>{const c=w(y);return c?[-c,c]:null},span:(a,b)=>{const c=w(Math.max(Math.abs(a),Math.abs(b)));return c?[-c,c]:null}})}
+ const one=P=>{const ys=P.map(p=>p[1]),xs=P.map(p=>p[0]),lo=Math.min(...ys),hi=Math.max(...ys),mem=new Map();
+  const at=y=>{const c=[];P.forEach((p,i)=>{const q=P[(i+1)%P.length];if((p[1]>y)!==(q[1]>y))c.push(p[0]+(y-p[1])*(q[0]-p[0])/(q[1]-p[1]))});c.sort((a,b)=>a-b);let b=null;for(let i=0;i+1<c.length;i+=2)if(!b||c[i+1]-c[i]>b[1]-b[0])b=[c[i],c[i+1]];return b};
+  const g=j=>{if(!mem.has(j))mem.set(j,at(j/16));return mem.get(j)};
+  return{round:false,grow,lo,hi,xlo:Math.min(...xs),xhi:Math.max(...xs),area:polyArea(P),at,span:(a,b)=>{let l=-1e9,h=1e9;for(let j=Math.floor(a*16);j<=Math.ceil(b*16);j++){const c=g(j);if(!c)return null;l=Math.max(l,c[0]);h=Math.min(h,c[1])}return h>l?[l,h]:null}}};
+ const a=one(L.pts);if(!L.pts2)return out(a);
+ // Both ends traced: a straight board has to fit inside both outlines, and the mill has to clear the wider one at every height.
+ const b=one(L.pts2),both=(p,q)=>{if(!p||!q)return null;const l=Math.max(p[0],q[0]),h=Math.min(p[1],q[1]);return h>l?[l,h]:null},w=c=>c?c[1]-c[0]:0;
+ return{round:false,grow:1,lo:Math.max(a.lo,b.lo),hi:Math.min(a.hi,b.hi),xlo:Math.max(a.xlo,b.xlo),xhi:Math.min(a.xhi,b.xhi),area:a.area,at:y=>both(a.at(y),b.at(y)),span:(p,q)=>both(a.span(p,q),b.span(p,q)),
+  LO:Math.min(a.lo,b.lo),HI:Math.max(a.hi,b.hi),XLO:Math.min(a.xlo,b.xlo),XHI:Math.max(a.xhi,b.xhi),wide:y=>Math.max(w(a.at(y)),w(b.at(y))),mean:y=>(w(a.at(y))+w(b.at(y)))/2,vol:(a.area+b.area+Math.sqrt(a.area*b.area))/3}}
+const polyArea=P=>Math.abs(P.reduce((s,p,i)=>{const q=P[(i+1)%P.length];return s+p[0]*q[1]-q[0]*p[1]},0))/2;
+// One log: stack slices bottom to top, each slice ripped into pieces. Beam search on slice height.
+function onelog(L,M,items,rem,beam=24,vw=0){const place=items.some((p,i)=>rem[i]>0&&p.g!=='any');
+ const Z=shape(L),mid=(Z.lo+Z.hi)/2,CX=(Z.XLO+Z.XHI)/2,R=Math.max(Z.HI-Z.LO,Z.XHI-Z.XLO)/2,k=M.kerf,H=M.maxh||1e9,per=items.map(p=>Math.floor((L.len*12+.25)/(p.l*12+.25)));
+ const hs=[...new Set(items.flatMap((p,i)=>rem[i]>0&&per[i]>0?[p.a,p.b]:[]))].filter(h=>h<=H);
+ const chord=(y,q)=>Math.abs(y)>=q?0:2*Math.sqrt(q*q-y*y),big=Z.wide,side=2*R>M.maxw,okside=!side||(chord(M.maxw/2,R)<=M.maxw&&R-M.maxw/2<=H),okcut=y=>okside||big(y)<=M.maxw+1e-9;
+ const memo=new Map();
+ function fill(h,W,rem){const key=h+'|'+Math.floor(W*32)+'|'+rem;if(memo.has(key))return memo.get(key);
+  W=Math.floor(W*32)/32;const op=[];items.forEach((p,i)=>{if(rem[i]>0&&per[i]>0)for(const w of new Set(p.a===h?[p.b]:p.b===h?[p.a]:[]))op.push({i,w})});
+  let best={v:0,n:0,pc:[],u:0};
+  (function go(j,u,v,big,pc,rm){if(v>best.v+1e-9||(Math.abs(v-best.v)<1e-9&&pc.length<best.n))best={v,n:pc.length,pc:pc.slice(),u};
+   for(let m=j;m<op.length;m++){const o=op[m],u2=u+o.w+(pc.length?k:0),b2=big+(o.w>H?1:0);if(rm[o.i]<=0||u2>W+1e-9||b2>1)continue;
+    const g=Math.min(per[o.i],rm[o.i]),p=items[o.i];rm[o.i]-=g;pc.push({...o,g});go(m,u2,v+g*p.a*p.b*p.l,b2,pc,rm);pc.pop();rm[o.i]+=g}})(0,0,0,0,[],rem.slice());
+  memo.set(key,best);return best}
+
+ // Same job as fill, but each piece's place across the slice counts: leaves gaps where the grain would be flat.
+ function fillvg(h,A,B,y,rem){const W=B-A,key='v'+h+'|'+(Z.round?Math.abs(y+h/2).toFixed(3):A.toFixed(3)+'|'+B.toFixed(3)+'|'+y.toFixed(3))+'|'+rem;if(memo.has(key))return memo.get(key);
+  const op=[];items.forEach((p,i)=>{if(rem[i]>0&&per[i]>0)for(const w of new Set(p.a===h?[p.b]:p.b===h?[p.a]:[]))op.push({i,w})});
+  const st=.125,n=Math.floor(W/st),at=Array.from({length:n+2},()=>[]);at[0].push({v:0,x:A,pc:[],big:0,rm:rem});let best={v:0,n:0,pc:[]};
+  const bt=(a,b)=>a.v>b.v+1e-9||(Math.abs(a.v-b.v)<1e-9&&a.pc.length<b.pc.length);
+  for(let j=0;j<=n;j++){const c=at[j].sort((a,b)=>b.v-a.v||a.pc.length-b.pc.length||a.x-b.x).slice(0,3);for(const q of c){
+    if(q.v>best.v+1e-9||(Math.abs(q.v-best.v)<1e-9&&q.pc.length<best.n))best={v:q.v,n:q.pc.length,pc:q.pc};
+    if(j<n)at[j+1].push({...q,x:Math.max(q.x,A+(j+1)*st)});
+    for(const o of op){if(q.rm[o.i]<=0)continue;const big=q.big+(o.w>H?1:0),x2=q.x+o.w;if(big>1||x2>B+1e-9)continue;
+     const p=items[o.i],g=grade(p,q.x,o.w,y,h,k),ok=isVG(g);if(p.g==='only'&&g!==null&&!ok)continue;
+     const m=Math.min(per[o.i],q.rm[o.i]),rm=q.rm.slice();rm[o.i]-=m;
+     const nx=x2+k,b=Math.min(n+1,Math.max(j+1,Math.ceil((nx-A)/st-1e-9)));
+     const e={v:q.v+m*p.a*p.b*p.l*(1+(p.g==='prefer'?vw*(p.rs?g:ok?1:0):0)),x:nx,pc:[...q.pc,{...o,g:m,x:q.x}],big,rm};if(b>n){if(bt(e,{v:best.v,pc:{length:best.n}}))best={v:e.v,n:e.pc.length,pc:e.pc}}else at[b].push(e)}}}
+  memo.set(key,best);return best}
+ const bins=new Map(),put=s=>{const b=Math.round(s.y*8);if(!bins.has(b))bins.set(b,[]);bins.get(b).push(s)};
+ const cmp=(a,b)=>b.v-a.v||a.n-b.n||Math.abs(a.y0+a.top-2*mid)-Math.abs(b.y0+b.top-2*mid);
+ for(let y=Z.lo;y<Z.hi;y+=.125)if(okcut(y-k)&&okcut(y))put({y,y0:y,top:y,v:0,n:0,rem,ls:[]});
+ let best={v:0,n:0,y0:0,top:0,rem,ls:[]};
+ for(let b=Math.round(Z.lo*8);b<=Math.round(Z.hi*8)+1;b++){let S=bins.get(b);if(!S)continue;S.sort(cmp);const seen=new Set();let kept=0;
+  for(const s of S){const key=String(s.rem);if(seen.has(key))continue;seen.add(key);if(++kept>beam)break;
+   if(s.v&&Z.HI-s.top<=H&&cmp(s,best)<0)best=s;
+   for(const h of hs){const t=s.y+h;if(t>=Z.hi||!okcut(t))continue;const c=Z.span(s.y,t);if(!c)continue;const A=side?Math.max(c[0],CX-M.maxw/2):c[0],B=side?Math.min(c[1],CX+M.maxw/2):c[1],W=B-A;if(W<=0)continue;const f=!place?fill(h,W,s.rem):fillvg(h,A,B,s.y,s.rem);if(!f.v)continue;
+    const rm=s.rem.slice();f.pc.forEach(p=>rm[p.i]-=p.g);
+    put({y:t+k,y0:s.y0,top:t,v:s.v+f.v,n:s.n+1+f.n,rem:rm,ls:[...s.ls,{y:s.y,h,W,A,pc:f.pc,u:f.u}]})}}
+  bins.delete(b)}
+ best.ls=best.ls.map(l=>{let x=l.A+(l.W-l.u)/2;const pc=l.pc.map(p=>{const q={...p,x:p.x??x};x+=p.w+k;return{...q,vg:grade(items[p.i],q.x,p.w,l.y,l.h,k)}});return{...l,pc}});best.side=side&&best.ls.some(l=>big(l.y)>M.maxw||big(l.y+l.h)>M.maxw);return best}
+function plan1(L,M,items,vw,cap=L.pts?1:40){let rem=items.map(p=>p.q),logs=[];while(rem.some(x=>x>0)&&logs.length<cap){const g=onelog(L,M,items,rem,items.every(p=>p.g==='any')?24:6,vw);if(!g.v)break;logs.push(g);rem=g.rem}return{logs,rem}}
+const vgCount=(p,want=()=>true)=>p.logs.reduce((s,g)=>s+g.ls.reduce((s,l)=>s+l.pc.reduce((s,q)=>s+(isVG(q.vg)&&want(q.i)?q.g:0),0),0),0);
+const relax=items=>items.map(p=>p.g==='prefer'?{...p,g:'any'}:p);
+// Sizes set to 'prefer' never cost extra logs, or missing pieces, compared with the same plan without them.
+function plan(L,M,items){const base=plan1(L,M,relax(items),0);if(!items.some(p=>p.g==='prefer'&&p.q>0))return base;
+ const left=p=>p.rem.reduce((a,b)=>a+b,0),n=p=>p.logs.reduce((s,g)=>s+g.ls.reduce((s,l)=>s+l.pc.reduce((s,q)=>s+(items[q.i].g!=='prefer'?0:items[q.i].rs?q.vg*q.g:isVG(q.vg)?q.g:0),0),0),0);const ok=p=>p.logs.length<=base.logs.length&&left(p)<=left(base);
+ let best=base;const strict=plan1(L,M,items.map(p=>p.g==='prefer'?{...p,g:'only'}:p),0);if(ok(strict))return strict;
+ for(const w of[2,.5,.15]){const p=plan1(L,M,items,w);if(ok(p)&&n(p)>n(best)){best=p;break}}return best}
+const logvol=L=>shape(L).vol*L.len*12;
+// Where the rule's edge crosses the outline at the top: its reading there, and how far down the heart is.
+function bark(P,A,at){const c=[];if(P.length>7){P=P.slice().sort((a,b)=>Math.atan2(a[1],a[0])-Math.atan2(b[1],b[0]));P.forEach((p,i)=>{const q=P[(i+1)%P.length];if((p[0]>A[0])!==(q[0]>A[0]))c.push(p[1]+(A[0]-p[0])*(q[1]-p[1])/(q[0]-p[0]))})}
+ const y=Math.max(...c);return c.length>1?{line:at(A[1]-y),down:y,across:y-Math.min(...c)}:{}}
+// Photo dots (pixels) to inches: heart is 0,0, the rule's edge is plumb, y is up. Each rule mark has its own reading.
+// With a third mark the spacing along the rule shows how far the camera was tipped, and the whole face is squared up to match.
+// That needs the lens: 0.578 of the picture's diagonal is a phone's main camera (about 25 mm). Two marks assume a square-on photo.
+function photoGeo(p,u=1){const N=(p.marks||[]).map((q,i)=>({q,r:p.r&&p.r[i]!==''&&p.r[i]!=null?Number(p.r[i])/u:NaN})).filter(m=>Number.isFinite(m.r));if(N.length<2||!p.heart)return null;
+ const far=(a,b)=>Math.hypot(a.q[0]-b.q[0],a.q[1]-b.q[1]);let e=[N[0],N[1]];N.forEach(a=>N.forEach(b=>{if(far(a,b)>far(...e))e=[a,b]}));const[A,B]=e[0].q[1]<=e[1].q[1]?e:[e[1],e[0]],C=N.find(m=>m!==A&&m!==B),len=far(A,B),T=Math.abs(B.r-A.r),dir=Math.sign(B.r-A.r);if(len<20)return null;if(!(T>0))return{err:'same'};
+ const ex=(B.q[0]-A.q[0])/len,ey=(B.q[1]-A.q[1])/len;let k=len/T,w=0;
+ if(C){const s=(C.q[0]-A.q[0])*ex+(C.q[1]-A.q[1])*ey,t=(C.r-A.r)*dir;if(t<.05*T||t>.95*T||s<.05*len||s>.95*len)return{err:'mid'};const b=(T/len-t/s)/(T-t),a=T/len-b*T;if(!(a>0))return{err:'mid'};k=1/a;w=b/a}
+ const W=p.w||0,H=p.h||0,f=.578*Math.hypot(W,H)||1,cx=W/2,cy=H/2,ax=(A.q[0]-cx)/f,ay=(A.q[1]-cy)/f,D=[w*ax+k*ex/f,w*ay+k*ey/f,w],l=1/Math.hypot(...D),d=D.map(v=>v*l),tilt=Math.asin(Math.min(1,Math.abs(d[2])))*180/Math.PI;if(tilt>50)return{err:'mid'};
+ const h=Math.hypot(d[0],d[1]),g=[d[1]/h,-d[0]/h],P=[ax*l,ay*l,l],px=(t,b)=>{const z=P[2]+t*d[2];return[cx+f*(P[0]+t*d[0]+b*g[0])/z,cy+f*(P[1]+t*d[1]+b*g[1])/z]};
+ const at=q=>{const x=(q[0]-cx)/f,y=(q[1]-cy)/f,a1=d[0]-x*d[2],b1=g[0],c1=x*P[2]-P[0],a2=d[1]-y*d[2],b2=g[1],c2=y*P[2]-P[1],q0=a1*b2-a2*b1;return[(c1*b2-c2*b1)/q0,(a1*c2-a2*c1)/q0]};
+ const[ht,hb]=at(p.heart),F=q=>{const[t,b]=at(q);return[b-hb,ht-t]},read=r=>A.r+dir*r;
+ return{f:F,inv:(x,y)=>px(ht-y,x+hb),tilt,off:Math.abs(hb),read:read(ht),...bark(p.edge.map(F),[-hb,ht],read),pts:p.edge.map(F).sort((a,b)=>Math.atan2(a[1],a[0])-Math.atan2(b[1],b[0]))}}
+// The far end is seen from the other side, so it's flipped left to right to line up with the small end.
+const flip=P=>P.map(([x,y])=>[-x,y]).sort((a,b)=>Math.atan2(a[1],a[0])-Math.atan2(b[1],b[0]));
+// Rough shape of a partly buried end, heart at 0,0. k = -1 low guess, 0 middle, 1 high.
+// Little showing: a round log that just reaches the edge you can see, with the heart up to a fifth of the radius off center.
+const topOnly=(h,k,t=Math.PI/2)=>{const R=h*(k<0?1/1.2:k>0?1/.8:1),o=h-R;return Array.from({length:48},(_,i)=>{const a=-Math.PI+(i+.5)*Math.PI/24;return[o*Math.cos(t)+R*Math.cos(a),o*Math.sin(t)+R*Math.sin(a)]}).sort((a,b)=>Math.atan2(a[1],a[0])-Math.atan2(b[1],b[0]))};
+// About half or more showing: keep the dots and close the hidden side with the circle that fits them, with more allowance the more is hidden.
+function buried(V,k){const n=V.length;if(!n)return[];const an=p=>Math.atan2(p[1],p[0]),P=V.slice().sort((a,b)=>an(a)-an(b));let gap=0,g0=0;P.forEach((p,i)=>{const d=n>1?(an(P[(i+1)%n])-an(p)+(i===n-1?2*Math.PI:0)):2*Math.PI;if(d>gap){gap=d;g0=an(p)}});
+ if(n>4&&2*Math.PI-gap>=2.6){const m=[0,1].map(j=>P.reduce((s,p)=>s+p[j],0)/n);let a=0,b=0,c=0,d=0,e=0;P.forEach(p=>{const x=p[0]-m[0],y=p[1]-m[1],z=x*x+y*y;a+=x*x;b+=x*y;c+=y*y;d+=x*z/2;e+=y*z/2});const D=a*c-b*b,u=(d*c-e*b)/D,v=(a*e-b*d)/D,R=Math.sqrt(u*u+v*v+(a+c)/n),C=[u+m[0],v+m[1]];
+  if(D>1e-9&&Math.hypot(...C)<.5*R){const N=Math.max(1,Math.round(gap/.2)-1),F=[];for(let i=1;i<=N;i++){const t=g0+gap*i/(N+1),w=C[0]*Math.cos(t)+C[1]*Math.sin(t),q=(w+Math.sqrt(w*w+R*R-C[0]*C[0]-C[1]*C[1]))*(1+k*Math.min(.35,gap*.1));F.push([q*Math.cos(t),q*Math.sin(t)])}return[...P,...F].sort((a,b)=>an(a)-an(b))}}
+ const x=P.reduce((s,p)=>s+p[0],0),y=P.reduce((s,p)=>s+p[1],0);return topOnly(P.reduce((s,p)=>s+Math.hypot(...p),0)/n,k,Math.atan2(y,x))}
+const inside=P=>P.length>7&&P.every((p,i)=>{const q=P[(i+1)%P.length];return p[0]*q[1]-q[0]*p[1]>0});
+function smallest(L,M,items){items=relax(items);const tap=Math.max(0,L.d2-L.d1),area=items.reduce((s,p)=>s+p.a*p.b*p.q*p.l/L.len,0),tot=items.map(p=>p.q);
+ for(let d=Math.max(3,Math.floor(Math.sqrt(area*4/Math.PI)));d+tap<=M.maxd;d++)if(onelog({...L,d1:d,d2:d+tap},M,items,tot,items.every(p=>p.g==='any')?8:4).rem.every(x=>x<=0))return d;return null}
+// Location. A Plus Code (Open Location Code) is a lat/long written in 10 characters, good to about 45 ft, and it needs no internet.
+const PC='23456789CFGHJMPQRVWX';
+function plusCode(la,lo){let a=Math.floor((Math.min(90-1e-9,Math.max(-90,la))+90)*8000+1e-6),b=Math.floor(((((lo+180)%360)+360)%360)*8000+1e-6)%2880000,s='';for(let i=0;i<5;i++){s=PC[a%20]+PC[b%20]+s;a=Math.floor(a/20);b=Math.floor(b/20)}return s.slice(0,8)+'+'+s.slice(8)}
+function unPlus(c){const d=c.toUpperCase().replace('+','');let a=0,b=0,u=20;for(let i=0;i<10;i+=2){a+=PC.indexOf(d[i])*u;b+=PC.indexOf(d[i+1])*u;u/=20}u*=20;let h=u,w=u;for(let i=10;i<d.length;i++){h/=5;w/=4;const k=PC.indexOf(d[i]);a+=Math.floor(k/4)*h;b+=k%4*w}a+=h/2-90;b+=w/2-180;return Math.abs(a)<=90&&Math.abs(b)<=180?[a,b]:null}
+const PLUS=/(?:^|\s)([23456789CFGHJMPQRVWX]{8}\+[23456789CFGHJMPQRVWX]{2,5})(?=$|[\s,.])/i,DEG=/(-?\d{1,3}(?:\.\d+)?)\s*°?\s*([NS])?\s*[,\s]\s*(-?\d{1,3}(?:\.\d+)?)\s*°?\s*([EW])?(?![\d.])/i;
+// Finds a position anywhere in what was typed: a Plus Code, or decimal degrees. at = the words without it.
+function findPlace(t){t=String(t||'');let m=PLUS.exec(t);if(m){const p=unPlus(m[1]);if(p)return{p,at:t.replace(m[1],' ').replace(/\s+/g,' ').trim()}}
+ m=DEG.exec(t);if(m&&((m[1].includes('.')&&m[3].includes('.'))||(m[2]&&m[4]))){let a=+m[1],b=+m[3];if(/s/i.test(m[2]||''))a=-Math.abs(a);if(/w/i.test(m[4]||''))b=-Math.abs(b);if(Math.abs(a)<=90&&Math.abs(b)<=180)return{p:[a,b],at:t.replace(m[0],' ').replace(/\s+/g,' ').trim()}}return null}
+/*END*/
+const MILLS=[
+{n:'Generic bandsaw mill',kerf:.08,maxd:30,maxw:28,maxh:9,maxl:16,low:1,s:'Rounded numbers for a mid-size mill, not a real model. Enter your own mill here.'},
+{n:'Wood-Mizer LT15WIDE',kerf:.08,maxd:41,maxw:39,maxh:10.5,maxl:17.66,low:1,s:'Limits from the maker\'s page. The kerf is my assumption, because the page doesn\'t list it.'},
+{n:'Norwood LumberMate LM30',kerf:.08,maxd:30,maxw:25,maxh:8,maxl:12.75,low:'',s:'Limits from the maker\'s page. The kerf is my assumption. The lowest cut isn\'t listed.'},
+{n:'Woodland Mills HM130MAX',kerf:.08,maxd:30,maxw:30,maxh:'',maxl:10.41,low:1,s:'Limits and kerf from the maker\'s page. The deepest cut isn\'t listed, so it isn\'t checked.'}];
+const EX=()=>({d1:20,d2:22,len:8.5,mill:0,kerf:.08,maxd:30,maxw:28,maxh:9,maxl:16,low:1,dress:'full',extra:0,unit:'in',top:['',''],other:'taper',taper:1,list:[{t:2,w:6,l:8,q:10,g:'prefer',rs:1},{t:4,w:4,l:8,q:4,g:'any',rs:1}]});
+const $=i=>document.getElementById(i),F=['d1','d2','len','kerf','maxd','maxw','maxh','maxl','low','extra'],KEY='logmill1';
+const COL=['#f0c48c','#d98f5c','#f4e0b5','#c9a06a','#e8a98f','#b9c08a','#dcc3a5','#e6b450'];
+const fr=x=>{let s=Math.round(x*16),w=Math.floor(s/16),f=s%16,d=16;while(f&&f%2===0){f/=2;d/=2}return(w||!f?w:'')+(f?(w?' ':'')+f+'/'+d:'')+' in'};
+let PH=null,S,res,at=0,gone=null,tm;
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}window.claude?.hot?.snapshot?.(()=>S)}
+function spotNote(x=''){const f=findPlace(S.loc),n=$('pcode');n.hidden=!f&&!x;n.textContent=x&&!f?x:'';if(!f)return;const c=plusCode(...f.p),a=document.createElement('a');a.href='https://www.google.com/maps?q='+f.p.map(v=>v.toFixed(6)).join(',');a.target='_blank';a.rel='noopener noreferrer';a.style.color='inherit';a.textContent='Open in maps';n.append(`Plus Code to write on the card: ${c}. ${x?x+' ':''}`,a)}
+const setPlace=(t,x)=>{t=t.trim().slice(0,120);if(t)S.loc=t;else delete S.loc;spotNote(x);later()};
+// Only a page on its own web address may ask the phone where it is.
+function locate(done){const go=$('here');if(go.disabled)return;go.disabled=true;spotNote('Looking for your location…');navigator.geolocation.getCurrentPosition(g=>{go.disabled=false;const f=findPlace(S.loc),w=f?f.at:S.loc||'',c=g.coords,ft=Math.round(c.accuracy*3.281/5)*5||5;setPlace((w+' '+c.latitude.toFixed(5)+', '+c.longitude.toFixed(5)),`The phone says this is good to about ${ft} ft.`);$('place').value=S.loc;done&&done(true)},
+ e=>{go.disabled=false;spotNote(e.code===1?'Location is turned off for this page, so type it in.':'The phone couldn\'t find its location. Try again with open sky, or type it in.');done&&done(false)},{enableHighAccuracy:true,timeout:20000,maximumAge:0})}
+function show(){F.forEach(f=>$(f).value=S[f]);$('dress').value=S.dress;$('unit').value=S.unit;$('mill').value=S.mill;$('place').value=S.loc||'';spotNote();rows()}
+const GR=[['any','Any grain'],['prefer','Most vertical'],['only','Only vertical']];
+function rows(){const gs=new Set(S.list.map(p=>p.g));$('grain').value=gs.size===1?[...gs][0]:'mixed';$('rows').innerHTML=S.list.map((p,i)=>'<div class="row">'+[['t','Thickness'],['w','Width'],['l','Length'],['q','Pieces']].map(([c,n])=>`<input id="r${i}${c}" data-i="${i}" data-c="${c}" type="number" min="${c==='q'?0:.25}" step="${c==='q'?1:.25}" aria-label="${n}, size ${i+1}" value="${Number(p[c])||''}">`).join('')+`<button type="button" data-x="${i}" aria-label="Remove size ${i+1}">×</button></div><div class="sub"><select id="r${i}g" data-i="${i}" data-c="g" aria-label="Grain, size ${i+1}">${GR.map(([v,n])=>`<option value="${v}"${p.g===v?' selected':''}>${n}</option>`).join('')}</select><div class="got" id="g${i}"></div><label class="rs" id="rs${i}" hidden>Resaw each into boards this thick, in<input id="r${i}rs" data-i="${i}" data-c="rs" type="number" min="0.25" step="0.25" value="${Number(p.rs)||''}"></label></div>`).join('')}
+function calc(){save();const n=x=>Number(x)||0,L={d1:n(S.d1),d2:Math.max(n(S.d1),n(S.d2)),len:n(S.len)},M={kerf:n(S.kerf),maxd:n(S.maxd)||1e9,maxw:n(S.maxw)||1e9,maxh:n(S.maxh),maxl:n(S.maxl)||1e9,low:n(S.low)};const u=S.unit==='mm'?25.4:1,G=ENDS.map(p=>p&&photoGeo(p,u)),area=P=>2*Math.sqrt(polyArea(P)/Math.PI),good1=P=>P&&inside(P)?P:null;
+ // Each end is a full trace, a guess from the part that shows, a typed heart-to-top height, or nothing.
+ const guess=[0,1].map(i=>ENDS[i]?!!ENDS[i].buried:n(S.top[i])>0),ptsOf=(i,k)=>G[i]&&!G[i].err?good1(guess[i]?buried(G[i].pts,k):G[i].pts):!ENDS[i]&&guess[i]?topOnly(n(S.top[i]),k):null;
+ // With one end only, the other is typed in or guessed from taper. When nobody knows which end it is, big says which way to count it.
+ const lone=!!ptsOf(0,0)!==!!ptsOf(1,0),unsure=lone&&S.other==='unsure',tap=Math.max(0,n(S.taper))*n(S.len)/8;
+ const setEnds=(L,k,big=true)=>{const a=ptsOf(0,k),b=ptsOf(1,k);L.q=1;if(a&&b){L.pts=a;L.d1=area(a);L.pts2=flip(b);L.d2=area(b)}else if(a||b){const P=a||flip(b),D=area(P),typed=S.other==='measured';
+   if(unsure?big:!a){L.d2=D;L.d1=typed?Math.min(D,n(S.d1)||D):Math.max(D*.3,D-tap);L.q=L.d1/D;L.pts=P.map(p=>p.map(v=>v*L.q))}else{L.pts=P;L.d1=D;L.d2=typed?Math.max(D,n(S.d2)):D+tap}}return[!!a,!!b]};
+ const on=setEnds(L,0),photoOn=on[0]||on[1],hid=(on[0]&&guess[0])||(on[1]&&guess[1]),rough=hid||unsure||(lone&&on[1]&&S.other==='taper');
+ ['d1','d2'].forEach((f,i)=>{const e=$(f);const c=on[i]||(lone&&S.other!=='measured');e.disabled=c;if(c)e.value=L[f].toFixed(1);else if(e.value!==String(S[f])&&document.activeElement!==e)e.value=S[f]});edit(G,on);
+ const src=S.list.map(p=>({t:n(p.t),w:n(p.w),l:n(p.l),q:Math.floor(n(p.q)),g:p.g,rs:n(p.rs)})),good=src.every(p=>p.t>0&&p.w>0&&p.l>0&&p.q>=0)&&src.some(p=>p.q>0);
+ const its=sizes(src,S.dress,n(S.extra));let m=[];
+ $('mnote').textContent=MILLS[S.mill].s;
+ if(!good||L.d1<3||L.d1>80||L.d2>90||L.len<=0||L.len>60||M.kerf<=0)m.push('Fill in every size with a number above zero.');
+ else{if(!on[1]&&(!lone||S.other==='measured')&&n(S.d2)<L.d1-.05)m.push('The large end is smaller than the small end, so I used the small end for both.');if(on[0]&&on[1]&&L.d2<L.d1-.5)m.push('The end you traced as large came out smaller than the small end. Check the rule readings on both.');
+  const Z=shape(L),D=Math.max(Z.HI-Z.LO,Z.XHI-Z.XLO);if(D>M.maxd)m.push(`This log is too big around for the mill: ${fr(D)} at its widest, and the mill takes ${fr(M.maxd)}. Change the mill\'s limits below if yours is bigger.`);if(L.len>M.maxl)m.push('This log is too long for the mill without a track extension.')}
+ const stop=!good||m.some(x=>/Fill|too big/.test(x));
+ $('est').hidden=!rough;res=stop?{logs:[],rem:its.map(p=>p.q)}:plan(L,M,its);res.L=L;res.M=M;res.its=its;
+ const N=res.logs.length,made=its.reduce((s,p,i)=>s+(p.q-res.rem[i])*p.a*p.b*p.l*12,0);
+ if(!stop&&res.rem.some(x=>x>0))m.push(photoOn&&N?'One log wasn\'t enough. A traced or measured end plans one log at a time, so the rest needs another log.':N>=40?'I stopped at 40 logs.':(its.some((p,i)=>p.g==='only'&&p.a<p.b&&res.rem[i]>0)?'Some sizes can\'t be cut as vertical grain from this log and mill. They\'re marked in the list.':'Some sizes don\'t fit this log or mill. They\'re marked in the list.'));
+ const cant=(p,i)=>{if(!p.rs)return p.g==='any'?" Square, so grain isn't graded.":' Enter a resaw thickness no bigger than the cant.';let a=0,b=0;res.logs.forEach(g=>g.ls.forEach(l=>l.pc.forEach(q=>{if(q.i===i){const z=resaw(q.x,l.y,l.h,p.rs,M.kerf);a+=z.ok*q.g;b+=z.n*q.g}})));return ` Resaws into ${b} boards ${fr(p.rs)} thick, ${a} vertical grain.`};
+ its.forEach((p,i)=>{const e=$('g'+i),q=$('rs'+i);if(q)q.hidden=!(p.a===p.b&&p.g!=='any');if(e){const miss=res.rem[i];e.className='got'+(miss>0?' no':'');e.textContent=stop?'':`Cut ${fr(p.a)} by ${fr(p.b)}. ${miss>0?miss+' of '+p.q+' not made'+(p.l>L.len?', the log is too short':''):'All '+p.q+' made'}.${p.a<p.b?' '+vgCount(res,j=>j===i)+' vertical grain.':cant(p,i)}`}});
+ if(!stop&&M.low&&its.some((p,i)=>p.a<M.low&&p.q>res.rem[i]))m.push('Some boards are thinner than the lowest cut, so the last piece on the bed needs a spacer under it.');
+ let kerf=0;res.logs.forEach(g=>{const Z=shape(L),ch=Z.mean;
+  cuts(g,M).forEach(c=>kerf+=(g.side?Math.min(M.maxw,ch(c.mid)):ch(c.mid))*M.kerf*L.len*12);if(g.side)kerf+=2*ch(M.maxw/2)*M.kerf*L.len*12;g.ls.forEach(l=>kerf+=(l.pc.length+1+l.pc.filter((p,j)=>j&&p.x-l.pc[j-1].x-l.pc[j-1].w>M.kerf+.06).length)*l.h*M.kerf*L.len*12)});
+ const V=N*logvol(L);$('fN').textContent=N||'0';$('fNl').textContent=(N===1?'log':'logs')+(res.rem.some(x=>x>0)?', list not finished':' to make the whole list');
+ $('fY').textContent=N?Math.round(made/V*100)+'%':'0%';const flat=its.reduce((s,p,i)=>s+(p.a<p.b||p.rs?p.q-res.rem[i]:0),0);$('fV').textContent=flat?vgCount(res)+' of '+flat:'None';$('fVl').textContent=flat?(its.some(p=>p.rs)?'pieces are vertical grain, counting a cant only if every resawn board is':'boards are vertical grain'):'of these sizes is graded for grain';
+ $('fK').textContent=N?Math.round(kerf/V*100)+'%':'0%';
+ if(photoOn&&!rough){const Z=shape({...L,pts2:null}),o=Math.hypot((Z.xlo+Z.xhi)/2,(Z.lo+Z.hi)/2);$('fS').textContent=fr(o);$('fSl').textContent='from the heart to the middle of the '+(on[0]?'small':'large')+' end'}else{$('fSl').textContent='smallest small end that makes the list from one log';
+ const sm=rough||stop||its.some(p=>p.q&&p.l>L.len)?null:smallest(L,M,its);$('fS').textContent=sm?sm+' in':'None'}
+ res.dash=[(on[0]?guess[0]:guess[1])||L.q!==1,guess[1]];res.pic=on[0]&&ENDS[0]?{p:ENDS[0],g:G[0],k:L.q}:!on[0]&&on[1]&&ENDS[1]?{p:ENDS[1],g:G[1],k:-L.q}:null;
+ $('onebox').hidden=!lone;if(lone){const o=ptsOf(0,0)?1:0;$('addend').hidden=!!ENDS[o]||E===o;$('atxt').textContent=`Add a photo of the ${END[o]} end`;$('addend').dataset.end=o;$('other').value=S.other;$('tapbox').hidden=S.other==='measured';if(document.activeElement!==$('taper'))$('taper').value=S.taper}
+ if(rough){const all=its.reduce((a,p)=>a+p.q,0),row=(hid?unsure?[[-1,true,'Low guess, big end'],[0,true,'Middle guess, big end'],[1,false,'High guess, small end']]:[[-1,true,'Low guess'],[0,true,'Middle guess'],[1,true,'High guess']]:unsure?[[0,true,'If this is the big end'],[0,false,'If this is the small end']]:[[0,true,'My guess from taper']]).map(([k,b,t])=>{const l={d1:n(S.d1),d2:Math.max(n(S.d1),n(S.d2)),len:n(S.len)};setEnds(l,k,b);const Z=shape(l),big=Math.max(Z.HI-Z.LO,Z.XHI-Z.XLO),p=k===0&&b&&!stop?res:good&&big<=M.maxd&&l.len>0&&M.kerf>0?plan1(l,M,relax(its),0,1):null;return{t,d:l.d1,n:p&&its.reduce((a,q,i)=>a+q.q-p.rem[i],0)}});
+  $('fS').textContent=fr(Math.round(L.d1*2)/2);$('fSl').textContent='across the small end, a guess';
+  $('est').textContent=`Rough estimate, because ${hid?'part of the log is hidden':'only one end shows'}. `+row.map(x=>`${x.t}: about ${Math.round(x.d)} in across the small end, ${x.n===null?'too big around for this mill':`${x.n} of ${all} pieces`}.`).join(' ')+(row.length>1?` The drawing and cuts below use the ${hid?'middle':'big end'} guess.`:'')+(lone&&S.other!=='measured'?` The end you can\'t see is figured from ${n(S.taper)} in of taper in 8 ft.`:'')}
+ $('msg').textContent=m.join(' ');at=Math.min(at,Math.max(0,N-1));draw()}
+// Cuts through the whole log, top to bottom. below = wood left under the blade, measured from the log's center.
+function cuts(g,M){const a=[...g.ls].reverse(),o=[];o.push({below:a[0].y+a[0].h,mid:a[0].y+a[0].h+M.kerf/2,off:'slab'});a.forEach(l=>o.push({below:l.y-M.kerf,mid:l.y-M.kerf/2,l}));return o}
+// The photo squared up: every spot in the drawing is looked up in the photo, so a tipped camera doesn't bend the picture.
+const PIX=new Map();let warped=null;
+function flat({p,g,k},mx,my,P){const N=640,key=[p.img.length,p.img.slice(-60),p.marks,p.r,p.heart,k,mx,my,P,S.unit].join('|');if(warped&&warped.key===key)return warped.url;let d=PIX.get(p.img);
+ if(!d){PIX.clear();PIX.set(p.img,d={});const i=new Image();i.onload=()=>{const c=document.createElement('canvas'),q=Math.min(1,1600/Math.max(p.w,p.h));c.width=Math.round(p.w*q);c.height=Math.round(p.h*q);const x=c.getContext('2d');x.drawImage(i,0,0,c.width,c.height);d.q=q;d.w=c.width;d.h=c.height;d.a=new Uint32Array(x.getImageData(0,0,c.width,c.height).data.buffer);if(res&&res.pic)draw()};i.src=p.img}
+ if(!d.a)return'';const c=document.createElement('canvas');c.width=c.height=N;const x=c.getContext('2d'),o=x.createImageData(N,N),t=new Uint32Array(o.data.buffer);
+ for(let j=0;j<N;j++)for(let i=0;i<N;i++){const X=mx-P+2*P*(i+.5)/N,Y=my+P-2*P*(j+.5)/N,q=g.inv(X/k,Y/Math.abs(k)),u=Math.round(q[0]*d.q),v=Math.round(q[1]*d.q);t[j*N+i]=u>=0&&v>=0&&u<d.w&&v<d.h?d.a[v*d.w+u]:0xff2a3817}
+ x.putImageData(o,0,0);warped={key,url:c.toDataURL('image/jpeg',.85)};return warped.url}
+function draw(){const g=res.logs[at],{L,M,its}=res,N=res.logs.length,R=L.d2/2||10,r=L.d1/2||9,sv=$('log'),ph=res.pic,Z=shape({...L,d1:L.d1||18,d2:L.d2||20}),bi=!!L.pts2,mx=bi?(Z.XLO+Z.XHI)/2:(Z.xlo+Z.xhi)/2,my=bi?(Z.LO+Z.HI)/2:(Z.lo+Z.hi)/2,P=bi?Math.max(Z.XHI-Z.XLO,Z.HI-Z.LO)*.54:L.pts?Math.max(Z.xhi-Z.xlo,Z.hi-Z.lo)*.56:R*1.09,s=600/(2*P),X=x=>((x-mx+P)*s).toFixed(1),Y=y=>((P+my-y)*s).toFixed(1);
+ sv.setAttribute('viewBox','0 0 600 600');
+ let h='';const c=(q,f,e='')=>`<circle cx="300" cy="300" r="${Math.max(0,q*s).toFixed(1)}" fill="${f}" ${e}/>`;
+ if(L.pts){const w=ph?flat(ph,mx,my,P):'',O=(q,e)=>`<polygon points="${q.map(p=>X(p[0])+','+Y(p[1])).join(' ')}" fill="none" ${e}/>`;h+=(w?`<image href="${w}" width="600" height="600"/>`:ph?'':[1,.88,.76,.64,.52,.4,.28,.16].map((f,j)=>`<polygon points="${L.pts.map(p=>X(p[0]*f)+','+Y(p[1]*f)).join(' ')}" fill="${j?'none':'#c79a6b'}" stroke="#a97c50" stroke-width="1.5"/>`).join(''))+(bi?O(L.pts2,'stroke="#ffd400" stroke-width="2.5" stroke-dasharray="9 6"'):'')+`<polygon points="${L.pts.map(p=>X(p[0])+','+Y(p[1])).join(' ')}" fill="none" stroke="#fff" stroke-width="2.5"${res.dash&&res.dash[0]?' stroke-dasharray="2 7" stroke-linecap="round"':''}/>`}
+ else{h+=c(R*1.06,'#3d2a20')+c(R,'#8a6242')+c(r,'#c79a6b');for(let j=1;j<9;j++)h+=c(r*j/9,'none','stroke="#a97c50" stroke-width="1.5"')}
+ if(g)g.ls.forEach(l=>{h+=`<rect x="${X(l.A)}" y="${Y(l.y+l.h)}" width="${l.W*s}" height="${l.h*s}" fill="#3d2a20" opacity=".22"/>`;
+  l.pc.forEach(p=>{const it=its[p.i],w=p.w*s,ht=l.h*s,fs=Math.max(12,Math.min(20,Math.min(w,ht)*.62)),tall=w<it.name.length*fs*.6&&ht>w,cx=+X(p.x)+w/2,cy=+Y(l.y+l.h)+ht/2;
+   h+=`<rect x="${X(p.x)}" y="${Y(l.y+l.h)}" width="${w}" height="${ht}" fill="${COL[p.i%COL.length]}" fill-opacity="${ph?.6:1}" stroke="#2a1b12" stroke-width="1.5"/>`;if(it.rs){const z=resaw(p.x,l.y,l.h,it.rs,M.kerf);for(let j=0;j<=z.n;j++){const d=Math.max(0,Math.min(l.h,z.o+j*(it.rs+M.kerf)-M.kerf/2));if(d<.02||d>l.h-.02)continue;h+=`<path d="${z.up?`M${X(p.x+d)} ${+Y(l.y+l.h)+1}v${ht-2}`:`M${+X(p.x)+1} ${Y(l.y+d)}h${w-2}`}" stroke="#2a1b12" stroke-width="1.5" stroke-dasharray="5 4"/>`}}
+   if(isVG(p.vg)&&!it.rs){const a=+X(p.x),t=+Y(l.y+l.h);for(let j=1;j<6;j++)if(j!==3)h+=ht>w?`<path d="M${a+2} ${t+ht*j/6}h${w-4}" stroke="#8a4b1d" stroke-width="1.5" opacity=".55"/>`:`<path d="M${a+w*j/6} ${t+2}v${ht-4}" stroke="#8a4b1d" stroke-width="1.5" opacity=".55"/>`}
+   if(Math.min(w,ht)>12)h+=(it.rs?`<rect x="${cx-fs*1.25}" y="${cy-fs*.7}" width="${fs*2.5}" height="${fs*1.4}" fill="${COL[p.i%COL.length]}"/>`:'')+`<text x="${cx}" y="${cy}" text-anchor="middle" dominant-baseline="central" font-family="Work Sans,sans-serif" font-weight="600" font-size="${fs}" fill="#2a1b12"${tall?` transform="rotate(-90 ${cx} ${cy})"`:''}>${it.name}${p.g>1?' ×'+p.g:''}</text>`})});
+ if(g&&g.side)for(const q of[-1,1]){const x=X((Z.XLO+Z.XHI)/2+q*M.maxw/2);h+=`<path d="M${x} ${Y(Z.HI*.8)}V${Y(Z.LO*.8)}" stroke="#3d2a20" stroke-width="3"/>`}
+ if(L.pts)h+=`<circle cx="${X(0)}" cy="${Y(0)}" r="6" fill="#d6201f" stroke="#fff" stroke-width="2"/>`;
+ sv.innerHTML=h;$('which').textContent=N?`Log ${at+1} of ${N}`:'No plan';$('prev').disabled=at<1;$('next').disabled=at>=N-1;
+ $('sh').textContent=N?`Cuts for log ${at+1}`:'Cuts';
+ const t1=[],t2=[];if(g){if(g.side)t1.push(`The log is wider than the mill can cut, so take a slab off two opposite sides first, with the blade at ${fr((Z.XHI-Z.XLO)/2+M.maxw/2)} and then at ${fr(M.maxw)} after turning it over. Turn the log a quarter turn.`);cuts(g,M).forEach((u,i)=>{const b=u.below-Z.LO;t1.push(`Blade at ${fr(b)}. ${u.l?'Takes off a '+fr(u.l.h)+' slice.':'Takes off the top slab.'}${M.low&&b<M.low?' That is below the mill\'s lowest cut, so turn the piece over and take this slab off the top.':''}`)});
+  [...g.ls].reverse().forEach((l,i)=>{const c={};l.pc.forEach(p=>{const k=its[p.i].name+(p.g>1?` (${p.g} lengths each)`:'');c[k]=(c[k]||0)+1});const v=l.pc.filter(p=>isVG(p.vg)&&!its[p.i].rs).length,rip=[];l.pc.forEach((p,j)=>{const o=j?p.x-l.pc[j-1].x-l.pc[j-1].w-2*M.kerf:0;if(o>.06)rip.push(fr(o)+' of waste');rip.push(fr(p.w))});t2.push(`Slice ${i+1}, ${fr(l.h)} thick: trim one edge ${fr(l.pc[0].x-l.A)} inside the wane, then rip at ${rip.join(', ')}.${v?' Vertical grain: '+(v===l.pc.length?'all':v)+'.':''} Makes ${Object.entries(c).map(([k,v])=>v+' of '+k).join(' and ')}.${l.pc.some(p=>its[p.i].rs)?' Resaw the cants: '+l.pc.filter(p=>its[p.i].rs).map((p,j)=>{const z=resaw(p.x,l.y,l.h,its[p.i].rs,M.kerf);return `cant ${j+1} ${!z.ok?'either way':z.up?'with the cuts through the slice, the same way you ripped it':'with the cuts flat, the same way you sliced the log'} (${z.ok} of ${z.n} vertical)`}).join(', ')+'.':''}`)})}
+ $('s1').innerHTML=t1.map(x=>`<li>${x}</li>`).join('');$('s2').innerHTML=t2.map(x=>`<li>${x}</li>`).join('');res.txt=[`Log ${at+1} of ${N}: ${+(+L.d1).toFixed(1)} in small end, ${+(+L.d2).toFixed(1)} in large end, ${L.len} ft`,...(S.loc?['Location: '+S.loc]:[]),'Slice the log',...t1.map((x,i)=>i+1+'. '+x),'Rip the slices',...t2.map((x,i)=>i+1+'. '+x)].join('\n')}
+// Photo editor. Points are kept in photo pixels; a loupe shows the spot under the finger.
+const TOUCH=matchMedia('(pointer:coarse)').matches,DRAG=TOUCH?'':' You can also drag the photo here.';let ENDS=[null,null],E=0,step=0;
+const EK=[KEY+'p',KEY+'q'],keep=()=>{ENDS[E]=PH;let ok=true;ENDS.forEach((p,i)=>{try{p?localStorage.setItem(EK[i],JSON.stringify(p)):localStorage.removeItem(EK[i])}catch(e){ok=false}});if(!ok)say('This browser is out of room for photos. Save the log so nothing is lost.')};
+const newPH=(img,w,h)=>({img,w,h,marks:[],r:['','',''],heart:null,edge:[]});
+const load=(a,b)=>{ENDS=[a,b];PH=ENDS[E=a||!b?0:1];fresh()},fresh=()=>{shown=null;pick=null;step=!PH||PH.marks.length<2||!PH.r.slice(0,2).every(v=>v!=='')?0:PH.heart?2:1;reads()};
+const reads=()=>[0,1,2].forEach(i=>$('m'+i).value=PH?PH.r[i]:'');
+const END=['small','large'],read=i=>PH.r[i]!==''&&Number.isFinite(Number(PH.r[i]));
+let drag=null,pick=null;
+// Only the current step's dots can be picked up, so an edge dot never grabs the rule or the heart.
+function spots(){return step===0?PH.marks.map((p,i)=>({p,set:q=>PH.marks[i]=q})):step===1?(PH.heart?[{p:PH.heart,set:q=>PH.heart=q}]:[]):PH.edge.map((p,i)=>({p,set:q=>PH.edge[i]=q}))}
+// Someone who starts with the outline leaves the rule and heart dots on the bark. Spot that and offer to fix it.
+function stray(){if(!PH||PH.buried||!PH.heart||PH.edge.length<6||PH.marks.length<2)return false;const Q=PH.edge,c=[0,1].map(k=>Q.reduce((s,p)=>s+p[k],0)/Q.length),a=p=>Math.atan2(p[1]-c[1],p[0]-c[0]),d=p=>Math.hypot(p[0]-c[0],p[1]-c[1]),O=Q.slice().sort((x,y)=>a(x)-a(y)),n=O.length;
+ const rim=p=>{const t=a(p);let i=O.findIndex(q=>a(q)>t);if(i<0)i=0;const u=O[(i+n-1)%n],v=O[i],ux=u[0]-c[0],uy=u[1]-c[1],vx=v[0]-u[0],vy=v[1]-u[1],dx=p[0]-c[0],dy=p[1]-c[1],k=(ux*vy-uy*vx)/(dx*vy-dy*vx);return Math.abs(1/k)};return[PH.heart,...PH.marks.slice(0,2)].every(p=>rim(p)>.9&&rim(p)<1.15)}
+function edit(G,on){const has=!!PH,geo=G[E],bad=stray();$('edbox').hidden=$('steps').hidden=$('pagain').hidden=$('pdel').hidden=!has;$('demo').hidden=has;$('side').classList.toggle('empty',!has);$('ftxt').parentNode.classList.toggle('alt',has);if(!fsure)$('ftxt').textContent=has?`Replace this photo`:`Choose or take a photo of the ${END[E]} end`;$('allrim').hidden=!bad;$('topbox').hidden=has;$('burbox').hidden=!has||step!==2;if(has)$('bur').checked=!!PH.buried;if(document.activeElement!==$('top'))$('top').value=S.top[E];$('ruler').hidden=!has||step>0;
+ [0,1].forEach(i=>{const b=$('e'+i);b.setAttribute('aria-pressed',E===i);b.textContent=(i?'Large end':'Small end')+(on[i]?' ✓':ENDS[i]&&!on[i]?', started':'')});
+ if(!has){$('ask').textContent=on[E]?`This end is a rough guess from the heart to the top edge. A photo replaces it.`:E?'Now the large end, usually the stump cut. Don\'t roll the log between the two photos. Hang the rule plumb the same way, with one edge through the heart, and take the photo from in front of that end.'+DRAG:'Hang a rule on the log end, plumb, with one edge through the heart. Stand centered in front and take the photo, then plan from the log\'s real shape. Do the same at the other end without rolling the log.'+DRAG;$('pnote').textContent='The photo stays in this browser unless you save the log.';return}
+ const chk=geo||photoGeo({...PH,heart:[PH.w/2,PH.h/2]},S.unit==='mm'?25.4:1),nm=PH.marks.length,ne=PH.edge.length,rd=[0,1,2].filter(i=>i<nm&&read(i)).length;$('pundo').disabled=step===0?!nm:step===1?!PH.heart:!ne;$('pagain').disabled=!nm&&!PH.heart&&!ne;
+ const ok=[nm>1&&read(0)&&read(1)&&!(chk&&chk.err),!!PH.heart,ne>(PH.buried?0:7)];['Rule','Heart','Outline'].forEach((t,i)=>{const b=$('st'+i);b.setAttribute('aria-pressed',step===i);b.textContent=`${i+1} ${t}${ok[i]?' ✓':i===0?`, ${nm} of 3`:''}`;$('rdr').disabled=nm<3||reading;$('rdr').hidden=!eyes});
+ const other=1-E;
+ $('ask').textContent=bad?'All of these dots look like the outline, including the ones the tool took for the rule and the heart. If so, press Use every dot as outline, then do 1 Rule and 2 Heart.':
+  step===0?(chk&&chk.err?'Those readings don\'t fit the marks. The numbers on the dots match the numbers on the boxes, so check each one.':nm<3?`Rule. Touch or click three marks along one edge of the rule: near the top, near the bottom, and one near the middle. Any marks will do. ${nm} of 3 so far.`:rd<3?(eyes?'Press Read the Ruler, or type':'Type')+' what the rule reads at each numbered dot. Then press 2 Heart.':'The rule is set. Press 2 Heart.'):
+  step===1?'Heart. Touch or click where the rings start.':
+  PH.buried&&!ne?'Outline. Mark the edge wherever it shows, just inside the bark. One dot straight above the heart is enough for a rough estimate, and more dots make it better.':!PH.buried&&ne<8?`Outline. Place dots around the log, just inside the bark. ${ne} so far, at least 8, and 12 to 16 fits better.`:!on[E]?(!ok[0]?'The outline is in. Now press 1 Rule and set the marks and readings.':!PH.heart?'The outline is in. Now press 2 Heart.':'The dots don\'t make a usable outline. Check that the heart is inside it.'):
+  on[other]?'Both ends are traced. The plan only uses wood that runs the whole way from one end to the other. Next, check the length and lumber list below.':`The ${END[E]} end is traced. Next, press Add a photo of the ${END[other]} end. If you can\'t photograph it, pick a guess below the photo.`;
+ const L=x=>S.unit==='mm'?Math.round(x*25.4)+' mm':x<0?'-'+fr(-x):fr(x);$('pnote').textContent=(geo&&!geo.err?`Check these against the photo. The heart should read about ${L(geo.read)} on the rule. `+(geo.down!==undefined&&!PH.buried?`The bark line reads about ${L(geo.line)}, and along the rule the log is ${L(geo.across)} across. `:'')+(rd<3?'With only two marks I have to assume the photo was taken square on. ':geo.tilt>2?`The camera was tipped about ${Math.round(geo.tilt)} degrees, and I corrected for it. `:'')+(geo.off>1?`The heart is ${fr(geo.off)} from the edge of the rule. `:''):'')+'Hold still for a moment to see the spot magnified, slide to the exact place, then let go. A quick swipe scrolls the page, or slides the photo when you\'re zoomed in. Pinch with two fingers to zoom. Drag a dot to correct it. To delete an edge dot, touch it, then press Delete picked dot.';
+ paint()}
+$('bur').addEventListener('change',e=>{PH.buried=e.target.checked;keep();calc()});$('other').addEventListener('change',e=>{S.other=e.target.value;calc()});$('taper').addEventListener('input',e=>{S.taper=e.target.value;later()});$('top').addEventListener('input',e=>{S.top[E]=e.target.value;later()});
+// Claude reads the rule at the three dots, from a close-up of each. The numbers land in the boxes for a person to check.
+let eyes=null,reading=false;
+const closeup=(i,q,n)=>{const h=Math.max(PH.w,PH.h)*.065,c=document.createElement('canvas'),N=900,k=N/(2*h);c.width=c.height=N;const x=c.getContext('2d');x.fillStyle='#222';x.fillRect(0,0,N,N);x.drawImage(i,q[0]-h,q[1]-h,2*h,2*h,0,0,N,N);
+ for(const[w,s]of[[9,'#fff'],[4,'#e00000']]){x.lineWidth=w;x.strokeStyle=s;x.beginPath();x.arc(N/2,N/2,46,0,7);for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1]]){x.moveTo(N/2+a*46,N/2+b*46);x.lineTo(N/2+a*80,N/2+b*80)}x.stroke()}return new Promise(y=>c.toBlob(y,'image/jpeg',.9))};
+async function readRule(){if(!eyes||reading||!PH||PH.marks.length<3)return;const ph=PH,say2=t=>$('rmsg').textContent=t,key=JSON.stringify(ph.marks);reading=true;$('rdr').disabled=true;say2('Reading the rule. This can take up to a minute…');try{
+  const i=new Image();await new Promise((y,n)=>{i.onload=y;i.onerror=n;i.src=ph.img});const ims=await Promise.all(ph.marks.map(q=>closeup(i,q)));const mm=S.unit==='mm',o=ph.marks.map((q,j)=>j).sort((a,b)=>ph.marks[a][1]-ph.marks[b][1]).map(j=>j+1);
+  const a=await eyes.json(`These three close-up photos show the same measuring rule tacked to the end of a log. In each one, the center of the red circle is on one edge of the rule. Tell me what the rule reads at the exact center of the circle, in ${mm?'millimeters':'inches'}.
+How to read it: the rule may carry two scales, one along each edge, often numbered in opposite directions. Use only the scale whose tick marks touch the edge at the circle. The printed numbers may be sideways or upside down. Find the numbered ticks on each side of the center, work out which way the numbers go, and count the small ticks between. ${mm?'Give the nearest millimeter.':'Give the nearest eighth of an inch as a decimal.'}
+From the top of the photo to the bottom, the images come in the order ${o.join(', ')}, so the three readings must steadily rise or steadily fall in that order.
+Reply with only JSON: {"r":[first image, second image, third image]}. Use null for any you can't read clearly. Don't guess.`,{images:ims,cache:false});
+  const v=(a&&Array.isArray(a.r)?a.r:[]).slice(0,3).map(z=>typeof z==='number'&&Number.isFinite(z)&&z>=0&&z<(mm?4000:160)?z:null);if(PH!==ph||JSON.stringify(ph.marks)!==key){say2('');return}
+  const got=v.filter(z=>z!==null).length;if(!got){say2('I couldn\'t read the numbers. Type them in, or move the dots to clearer marks.');return}
+  const old=ph.r.slice();[0,1,2].forEach(j=>{ph.r[j]=v[j]==null?'':String(v[j])});const g=got===3?photoGeo({...ph,heart:ph.heart||[ph.w/2,ph.h/2]},mm?25.4:1):null;reads();keep();
+  say2(got<3?'I could only read some of them. Please fill in the rest.':!g||g.err||g.tilt>40?'These readings don\'t fit the dots, so at least one is wrong. Check each against the photo.':'Check these against the photo, and fix any that are off.')}
+ catch(e){const c=e&&e.code;say2(c==='not_granted'||c==='sampling_disabled'?'Claude isn\'t allowed on this page, so type the readings in.':c==='rate_limited'?'Claude is busy or out of use for now. Type the readings in, or try later.':'That didn\'t work. Type the readings in, or try again.')}
+ finally{reading=false;calc()}}
+$('rdr').addEventListener('click',readRule);
+if(window.claude?.use)window.claude.use('sample').then(async f=>{const l=f&&await f.limits().catch(()=>null);if(l&&l.images&&l.images.maxCount>2){eyes=f;if(S)calc()}},()=>{});
+const go=i=>{$('rmsg').textContent='';step=i;pick=null;calc()};[0,1,2].forEach(i=>{$('st'+i).addEventListener('click',()=>go(i));$('m'+i).addEventListener('input',e=>{PH.r[i]=e.target.value;clearTimeout(tm);tm=setTimeout(()=>{keep();calc()},250)})});
+[0,1].forEach(i=>$('e'+i).addEventListener('click',()=>{if(E===i)return;clearTimeout(fsure);fsure=0;keep();E=i;PH=ENDS[i];fresh();calc()}));
+$('allrim').addEventListener('click',()=>{PH.edge.push(...PH.marks,PH.heart);PH.marks=[];PH.heart=null;PH.r=['','',''];reads();keep();go(0)});
+let V=null,shown=null;
+const px=()=>{const m=$('ed').getScreenCTM();return m&&m.a?1/m.a:1}, attr=(i,o)=>{for(const k in o)$(i).setAttribute(k,o[k])};
+function view(x,y,z){const w=PH.w/z,h=PH.h/z;V={z,x:Math.max(0,Math.min(PH.w-w,x)),y:Math.max(0,Math.min(PH.h-h,y)),w,h};paint()}
+function zoom(f,at){const c=at||[V.x+V.w/2,V.y+V.h/2],z=Math.max(1,Math.min(10,V.z*f)),k=V.z/z;view(c[0]-(c[0]-V.x)*k,c[1]-(c[1]-V.y)*k,z)}
+function paint(){const W=PH.w,H=PH.h;if(shown!==PH.img){shown=PH.img;attr('pi',{href:PH.img,width:W,height:H});attr('li',{href:PH.img,width:W,height:H});V={z:1,x:0,y:0,w:W,h:H}}
+ attr('ed',{viewBox:`${V.x} ${V.y} ${V.w} ${V.h}`});const q=px();$('ed').style.touchAction=V.z>1?'none':'pan-y';$('zin').disabled=V.z>=10;$('zout').disabled=$('zfit').disabled=V.z<=1;
+ const dot=(p,c,rr=7)=>`<circle cx="${p[0]}" cy="${p[1]}" r="${rr*q}" fill="${c}" fill-opacity=".75" stroke="#111" stroke-width="${1.5*q}"/><circle cx="${p[0]}" cy="${p[1]}" r="${1.2*q}" fill="#111"/>`;
+ let h='';
+ if(PH.marks[1])h+=`<path d="M${PH.marks.join('L')}" stroke="#ffd400" stroke-width="${2*q}"/>`;
+ if(PH.edge.length>2){const c=PH.heart||[0,1].map(k=>PH.edge.reduce((s,p)=>s+p[k],0)/PH.edge.length),a=PH.edge.slice().sort((a,b)=>Math.atan2(a[1]-c[1],a[0]-c[0])-Math.atan2(b[1]-c[1],b[0]-c[0]));h+=`<polygon points="${a.join(' ')}" fill="#fff" fill-opacity=".08" stroke="#fff" stroke-width="${2*q}"/>`}
+ if(!PH.edge.includes(pick))pick=null;$('ddel').disabled=!pick;PH.edge.forEach(p=>h+=p===pick?dot(p,'#ff7a00',11):dot(p,'#fff',step===2?7:4));if(PH.heart)h+=dot(PH.heart,'#d6201f',step===1?8:5);PH.marks.forEach((p,i)=>h+=dot(p,'#ffd400',step===0?7:4)+(step===0?`<text x="${p[0]+12*q}" y="${p[1]}" dominant-baseline="central" font-family="Work Sans,sans-serif" font-weight="600" font-size="${20*q}" fill="#fff" stroke="#111" stroke-width="${4*q}" paint-order="stroke">${i+1}</text>`:''));const live=drag&&drag.on;if(live)h+=dot(drag.at,'#ff2020',4);$('pg').innerHTML=h;
+ $('lg').setAttribute('visibility',live?'visible':'hidden');
+ if(live){const p=drag.at,z=2.5,rr=Math.min(64*q,V.w*.24),lx=p[0]<V.x+V.w/2?V.x+V.w-rr-6*q:V.x+rr+6*q,ly=V.y+rr+6*q;attr('lc',{cx:lx,cy:ly,r:rr});attr('li',{transform:`translate(${lx-p[0]*z} ${ly-p[1]*z}) scale(${z})`});
+  $('lo').innerHTML=`<circle cx="${lx}" cy="${ly}" r="${rr}" fill="none" stroke="#fff" stroke-width="${3*q}"/><path d="M${lx-14*q} ${ly}h${28*q}M${lx} ${ly-14*q}v${28*q}" stroke="#ff2020" stroke-width="${1.5*q}"/>`}}
+const spot=e=>{const m=$('ed').getScreenCTM().inverse(),p=new DOMPoint(e.clientX,e.clientY).matrixTransform(m);return[Math.max(0,Math.min(PH.w,p.x)),Math.max(0,Math.min(PH.h,p.y))].map(v=>Math.round(v*10)/10)};
+// A quick swipe scrolls the page. Holding still for a moment arms the magnifier, and a mouse or pen arms at once.
+// One finger places or drags a point. A second finger turns the touch into a pinch, and no point is placed.
+const fingers=new Map();let pinch=null;
+const two=()=>{const[a,b]=[...fingers.values()];return{c:[(a[0]+b[0])/2,(a[1]+b[1])/2],d:Math.max(10,Math.hypot(a[0]-b[0],a[1]-b[1]))}};
+$('ed').addEventListener('pointerdown',e=>{if(!PH||e.button>0)return;if(e.pointerType==='mouse')e.preventDefault();if(e.isPrimary){fingers.clear();pinch=slide=null;stop()}fingers.set(e.pointerId,[e.clientX,e.clientY]);try{$('ed').setPointerCapture(e.pointerId)}catch(x){}
+ if(fingers.size===2){stop();slide=null;const t=two();pinch={d:t.d,z:V.z,at:spot({clientX:t.c[0],clientY:t.c[1]})};paint();return}
+ if(fingers.size>2||pinch)return;const p=spot(e),q=px();let n=null,d=(e.pointerType==='touch'?22:12)*q;spots().forEach(s=>{const x=Math.hypot(s.p[0]-p[0],s.p[1]-p[1]);if(x<d){d=x;n=s}});
+ const dead=!n&&step===0&&PH.marks.length>2;if(!n&&step===1&&PH.heart)n={p,set:q=>PH.heart=q};
+ const g=drag={id:e.pointerId,on:e.pointerType==='mouse'&&!dead,dead,xy:[e.clientX,e.clientY],at:n?n.p:p,from:p,base:n?n.p:p,set:n?n.set:step===0?q=>PH.marks.push(q):step===1?q=>PH.heart=q:q=>PH.edge.push(q)};if(!g.on&&!dead)arm=setTimeout(()=>{if(drag===g){g.on=true;paint()}},180);paint()});
+let arm,slide=null;const stop=()=>{clearTimeout(arm);drag=null};
+$('ed').addEventListener('pointermove',e=>{if(!fingers.has(e.pointerId))return;fingers.set(e.pointerId,[e.clientX,e.clientY]);
+ if(pinch){if(fingers.size<2)return;const t=two(),z=Math.max(1,Math.min(10,pinch.z*t.d/pinch.d));view(V.x,V.y,z);const m=$('ed').getScreenCTM().inverse(),n=new DOMPoint(t.c[0],t.c[1]).matrixTransform(m);view(V.x+pinch.at[0]-n.x,V.y+pinch.at[1]-n.y,z);return}
+ // Zoomed in, a swipe slides the photo. Once it reaches the photo's top or bottom, the page takes over.
+ if(slide){if(e.pointerId!==slide.id)return;const q=px(),dx=(e.clientX-slide.x)*q,dy=(e.clientY-slide.y)*q,y=V.y;slide.x=e.clientX;slide.y=e.clientY;view(V.x-dx,V.y-dy,V.z);const rest=dy-(y-V.y);if(Math.abs(rest)>q)scrollBy(0,-rest/q);return}
+ if(!drag||e.pointerId!==drag.id)return;if(!drag.on){if(Math.hypot(e.clientX-drag.xy[0],e.clientY-drag.xy[1])>12){const[x,y]=drag.xy;stop();if(V.z>1)slide={id:e.pointerId,x,y}}return}const p=spot(e),c=(v,m)=>Math.max(0,Math.min(m,v));drag.at=[c(drag.base[0]+p[0]-drag.from[0],PH.w),c(drag.base[1]+p[1]-drag.from[1],PH.h)];paint()});
+// If the phone never reports a finger lifting, start clean once no fingers are left.
+for(const t of['touchend','touchcancel'])addEventListener(t,e=>{if(!e.touches.length)setTimeout(()=>{if(fingers.size||pinch||slide){fingers.clear();pinch=slide=null;stop();if(PH)paint()}})},true);
+let ht;const hint=t=>{$('tip').textContent=t;$('tip').hidden=false;clearTimeout(ht);ht=setTimeout(()=>$('tip').hidden=true,5000)};
+const lift=(e,ok)=>{if(!fingers.delete(e.pointerId))return;if(pinch){if(!fingers.size)pinch=null;return}if(slide){slide=null;return}if(!drag||e.pointerId!==drag.id)return;const d=drag;stop();if(d.dead){if(ok)hint('All three rule marks are in. Drag a numbered dot to move it, or press Undo last dot to place it again. Zoom out if you can\'t see them.');return}if(ok&&PH){if(PH.edge.includes(d.base)&&Math.hypot(d.at[0]-d.base[0],d.at[1]-d.base[1])<5*px()){pick=pick===d.base?null:d.base;paint();return}d.set(d.at);pick=null;if(step===1)step=2;keep();calc()}else if(PH)paint()};
+// Once armed or pinching, the page must not scroll under the finger.
+$('ed').addEventListener('touchmove',e=>{if(e.cancelable&&(e.touches.length>1||pinch||(V&&V.z>1)||(drag&&drag.on)))e.preventDefault()},{passive:false});$('ed').addEventListener('contextmenu',e=>e.preventDefault());
+$('ed').addEventListener('pointerup',e=>lift(e,true));$('ed').addEventListener('pointercancel',e=>lift(e,false));
+$('ed').addEventListener('wheel',e=>{if(!PH)return;e.preventDefault();zoom(Math.exp(-e.deltaY*.002),spot(e))},{passive:false});
+$('zin').addEventListener('click',()=>zoom(1.6));$('zout').addEventListener('click',()=>zoom(1/1.6));$('zfit').addEventListener('click',()=>view(0,0,1));
+addEventListener('resize',()=>PH&&paint());
+$('ddel').addEventListener('click',()=>{PH.edge=PH.edge.filter(p=>p!==pick);pick=null;keep();calc()});
+$('pundo').addEventListener('click',()=>{if(step===2)PH.edge.pop();else if(step===1)PH.heart=null;else{PH.marks.pop();PH.r[PH.marks.length]='';reads()}keep();calc()});
+$('pagain').addEventListener('click',()=>{PH={...newPH(PH.img,PH.w,PH.h),aid:PH.aid,buried:!!PH.buried};fresh();keep();calc()});
+const sure=(id,ask,go)=>{let on=false;const x=$(id),was=x.textContent;x.addEventListener('click',()=>{if(dirty()&&!on){on=true;x.textContent=ask;setTimeout(()=>{on=false;x.textContent=was},5000);return}on=false;x.textContent=was;go()})};
+sure('pdel','Lose the trace?',()=>{PH=null;fresh();keep();calc()});
+let fsure=0;
+const edit0=()=>{$('ftxt').textContent=PH?'Replace this photo':`Choose or take a photo of the ${END[E]} end`};
+// Every press gets a brand new picker, because a browser ignores presses on one it thinks is still open.
+// On a computer the file types are listed by name, since asking for every image type can make the Windows dialog very slow to open.
+const KIND=TOUCH?'image/*':'.jpg,.jpeg,.png,.webp,.gif,.bmp,.heic';
+function picker(id,end,guard){const box=$(id),make=()=>{const n=document.createElement('input');let to=null;n.type='file';n.accept=KIND;
+  n.addEventListener('click',e=>{if(guard&&PH&&(PH.marks.length||PH.heart||PH.edge.length)&&!fsure){e.preventDefault();$('ftxt').textContent=`Lose the ${END[E]} end's trace?`;fsure=setTimeout(()=>{fsure=0;edit0()},5000);return}
+   to=end();setTimeout(()=>{n.hidden=true;document.body.append(n);box.append(make());box.classList.add('wait');setTimeout(()=>{box.classList.remove('wait');if(!ENDS[to]&&n.isConnected){$('plain').hidden=false;$('plain').dataset.end=to}},3000)})});
+  n.addEventListener('change',()=>{const f=n.files[0],o=to??end();if(n.parentNode===box)box.append(make());n.remove();if(f)take(f,o)});n.addEventListener('cancel',()=>{if(n.parentNode!==box)n.remove()});return n};
+ box.querySelector('input').replaceWith(make())}
+$('pfile').accept=KIND;$('pfile').addEventListener('change',e=>{const f=e.target.files[0];if(f)take(f,+$('plain').dataset.end);e.target.value=''});picker('pickl',()=>E,true);picker('addend',()=>+$('addend').dataset.end,false);
+function take(f,end){$('plain').hidden=true;clearTimeout(fsure);fsure=0;const u=URL.createObjectURL(f),i=new Image();
+ i.onload=()=>{const k=Math.min(1,2400/Math.max(i.naturalWidth,i.naturalHeight)),c=document.createElement('canvas');c.width=Math.round(i.naturalWidth*k);c.height=Math.round(i.naturalHeight*k);c.getContext('2d').drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);if(E!==end){keep();E=end;PH=ENDS[E]}
+  if(PH&&E===0){S.sid=S.sname=null;$('lname').value='';listing()}PH=newPH(c.toDataURL('image/jpeg',.8),c.width,c.height);fresh();keep();calc();document.querySelector('.photo').scrollIntoView()};
+ i.onerror=()=>{URL.revokeObjectURL(u);$('ask').textContent='This browser couldn\'t open that picture. Try a JPEG or PNG.'};i.src=u}
+// A photo can also be dropped or pasted onto an end that has none yet.
+const zone=document.querySelector('.photo'),drop=l=>{const f=[...(l||[])].find(f=>/^image\//.test(f.type));if(!f)return;const o=!PH?E:!ENDS[1-E]?1-E:-1;if(o<0){$('ask').textContent='Both ends have a photo. Press Replace this photo to change one.';return}take(f,o)};
+zone.addEventListener('dragover',e=>e.preventDefault());zone.addEventListener('drop',e=>{e.preventDefault();drop(e.dataTransfer.files)});addEventListener('paste',e=>{if(e.clipboardData.files.length)drop(e.clipboardData.files)});
+// Drawn example: an oval log, heart off center, 24 in rule, photo tilted a few degrees. 30 pixels to the inch.
+$('demo').addEventListener('click',()=>{const c=document.createElement('canvas');c.width=900;c.height=900;const g=c.getContext('2d'),k=30,t=.06,hx=60,hy=45;g.fillStyle='#5d6b52';g.fillRect(0,0,900,900);g.translate(450,450);g.rotate(t);
+ const oval=(f,col,line)=>{g.beginPath();for(let a=0;a<6.3;a+=.05){const w=1+.025*Math.sin(3*a);const x=11*k*w*Math.cos(a)*f+hx*(1-f),y=9.6*k*w*Math.sin(a)*f+hy*(1-f);a?g.lineTo(x,y):g.moveTo(x,y)}g.closePath();if(line){g.strokeStyle=col;g.stroke()}else{g.fillStyle=col;g.fill()}};
+ oval(1.06,'#3d2a20');oval(1,'#d9b083');g.lineWidth=1.5;for(let f=.97;f>.02;f-=.034)oval(f,'#a5774a',1);
+ let z=0;for(let a=4;a<5.6;a+=.001){const w=1+.025*Math.sin(3*a);if(11*k*w*Math.cos(a)>=hx){z=9.6*k*w*Math.sin(a);break}}g.fillStyle='#c9ced2';g.fillRect(hx,z,k,24*k);g.fillStyle='#222';g.font='13px sans-serif';for(let i=0;i<=24;i++){g.fillRect(hx,z+i*k-.7,i%6?9:16,1.4);if(i%6===0&&i<24)g.fillText(i,hx+17,z+i*k+(i?4:11))}
+ const px=(x,y)=>[450+x*Math.cos(t)-y*Math.sin(t),450+x*Math.sin(t)+y*Math.cos(t)];PH=newPH(c.toDataURL('image/jpeg',.85),900,900);PH.marks=[px(hx,z),px(hx,z+18*k),px(hx,z+9*k)];PH.r=[0,18,9];S.unit='in';PH.heart=px(hx,hy);
+ for(let i=0;i<16;i++){const a=i*Math.PI/8,w=1+.025*Math.sin(3*a);PH.edge.push(px(11*k*w*Math.cos(a),9.6*k*w*Math.sin(a)))}show();fresh();keep();calc()});
+// Saved logs: one database row per log, its photo kept beside it. Current work is also kept in this browser.
+let db=null,assets=null,LOGS=[],busy=false;
+const OWN=['sid','sname','mark'],cur=()=>JSON.stringify({s:Object.fromEntries(Object.entries(S).filter(([k])=>!OWN.includes(k)).sort()),p:ENDS.map(p=>p&&[p.marks,p.r.map(String),p.heart,p.edge,p.aid||p.img.length,...(p.buried?[1]:[])])});
+const hash=t=>{let h=5381;for(let i=0;i<t.length;i++)h=(h*33^t.charCodeAt(i))>>>0;return h},dirty=()=>hash(cur())!==S.mark;
+const say=t=>$('smsg').textContent=t;
+function savebar(){const on=!!db&&!busy,mine=LOGS.some(l=>l.id===S.sid);$('save').disabled=!on;$('saveas').hidden=!mine;$('saveas').disabled=!on;$('save').textContent=mine?'Save changes':'Save this log'}
+function listing(){$('saved').textContent='';LOGS.forEach(l=>{const d=document.createElement('div'),t=document.createElement('div'),a=document.createElement('small');d.className='sv';t.textContent=l.name+(l.id===S.sid?' (open now)':'');a.textContent=l.note+' · saved '+new Date(l.at).toLocaleString([],{dateStyle:'medium',timeStyle:'short'});t.append(a);d.append(t);
+  const b=(label,ask,need,go)=>{const x=document.createElement('button');x.type='button';x.textContent=label;let armed=false;x.addEventListener('click',()=>{if(need()&&!armed){armed=true;x.textContent=ask;setTimeout(()=>{armed=false;x.textContent=label},5000);return}go()});d.append(x)};
+  b('Open','Lose unsaved work and open?',()=>dirty(),()=>open1(l));b('Delete','Delete for good?',()=>true,()=>del(l));$('saved').append(d)});savebar()}
+const blobOf=u=>{const[h,b]=u.split(','),t=atob(b),a=new Uint8Array(t.length);for(let i=0;i<t.length;i++)a[i]=t.charCodeAt(i);return new Blob([a],{type:h.slice(5).split(';')[0]})};
+const dotsOf=p=>p?JSON.stringify({w:p.w,h:p.h,marks:p.marks,r:p.r.map(String),heart:p.heart,edge:p.edge,buried:!!p.buried}):'';
+async function store(fresh){if(!db||busy)return;busy=true;savebar();say('Saving…');try{
+  ENDS[E]=PH;const two=ENDS.slice();for(const ph of two)if(ph&&!ph.aid){if(!assets)throw{message:'This account can\'t save photos on this page.'};const u=await assets.upload(blobOf(ph.img));ph.aid=u.id;keep()}
+  const id=!fresh&&LOGS.some(l=>l.id===S.sid)?S.sid:crypto.randomUUID(),name=$('lname').value.trim()||'Log '+(LOGS.length+1),mark=hash(cur());
+  const st=Object.fromEntries(Object.entries(S).filter(([k])=>!OWN.includes(k)));
+  await db.doc('logs/'+id).set({name,at:Date.now(),note:`${$('d1').value} in small end, ${S.len} ft${two[0]&&two[1]?', both ends':two[0]||two[1]?', one end':''}${$('est').hidden?'':', rough estimate'}${S.loc?', '+S.loc:''}`,state:JSON.stringify(st),photo:two[0]?two[0].aid:'',dots:dotsOf(two[0]),photo2:two[1]?two[1].aid:'',dots2:dotsOf(two[1])});
+  S.sid=id;S.sname=name;S.mark=mark;$('lname').value=name;save();say(`Saved "${name}". ${window.LOGWEB?'It is kept on this device only.':'You can open it on any device where you\'re signed in.'}`)}
+ catch(e){say('Not saved. '+(e&&e.message||'Try again.')+' Your work is still in this browser.')}busy=false;listing()}
+// Dots from storage, checked. Traces from before each mark had its own reading use the old pair.
+const fix=(p,old)=>({...p,marks:p.marks.filter(two2).slice(0,3),r:[0,1,2].map(i=>{const v=Array.isArray(p.r)?p.r[i]:old[i];return v===''||v==null||!Number.isFinite(Number(v))?'':String(v)}),heart:two2(p.heart)?p.heart:null,edge:p.edge.filter(two2)});
+const two2=v=>Array.isArray(v)&&v.length===2&&v.every(Number.isFinite);
+async function open1(l){if(busy)return;busy=true;savebar();say('Opening…');try{const o=JSON.parse(l.state);if(!Array.isArray(o.list)||!o.list.length)throw 0;const old=[o.rule0??'',o.rule??''],get=async(id,dots)=>{if(!id)return null;if(!/^[\w-]{8,64}$/.test(id))throw 0;const d=JSON.parse(dots),i=new Image(),src=window.LOGWEB?await window.LOGWEB.url(id):'/_blob/'+id;await new Promise((y,n)=>{i.onload=y;i.onerror=n;i.src=src});const c=document.createElement('canvas');c.width=i.naturalWidth;c.height=i.naturalHeight;c.getContext('2d').drawImage(i,0,0);
+   return fix({...newPH(c.toDataURL('image/jpeg',.85),c.width,c.height),aid:id,marks:d.marks,r:d.r,heart:d.heart,edge:d.edge,buried:!!d.buried},old)},p=await Promise.all([get(l.photo,l.dots),get(l.photo2,l.dots2)]);
+  load(...p);gone=null;$('undo').disabled=true;S=tidy(o);S.sid=l.id;S.sname=l.name;S.mark=hash(cur());$('lname').value=l.name;at=0;show();keep();calc();say(`Opened "${l.name}".`)}
+ catch(e){say(`Couldn\'t open "${l.name}". Nothing was changed.`)}busy=false;listing()}
+async function del(l){if(busy)return;busy=true;savebar();try{await db.doc('logs/'+l.id).delete();LOGS=LOGS.filter(x=>x.id!==l.id);for(const a of[l.photo,l.photo2])if(a&&assets&&!LOGS.some(x=>x.photo===a||x.photo2===a)){try{await assets.delete(a)}catch(e){}ENDS.forEach(p=>{if(p&&p.aid===a)delete p.aid});keep()}say(`Deleted "${l.name}".`)}catch(e){say('Not deleted. '+(e&&e.message||'Try again.'))}busy=false;listing()}
+$('save').addEventListener('click',()=>store(false));$('saveas').addEventListener('click',()=>store(true));
+async function connect(){const no='Saving isn\'t available in this view. Your work is still kept in this browser.';if(!window.claude?.use){say(no);return}
+ const slow=setTimeout(()=>say('Still looking for saved logs. Your work is kept in this browser.'),10000);[db,assets]=await Promise.all([window.claude.use('db'),window.claude.use('assets')].map(p=>p.catch(()=>null)));if(!db){clearTimeout(slow);say(no);return}
+ let first=true;savebar();db.collection('logs').onSnapshot(q=>{clearTimeout(slow);LOGS=q.docs.map(d=>({id:d.id,...d.data()})).filter(l=>typeof l.name==='string'&&typeof l.state==='string').map(l=>({...l,at:Number(l.at)||0,note:String(l.note||'')})).sort((a,b)=>b.at-a.at);listing();if(first){first=false;say(LOGS.length?'':'No saved logs yet. Saving keeps the photo, dots, mill and lumber list together.')}},e=>{clearTimeout(slow);say('Couldn\'t load saved logs. '+(e&&e.message||''))})}
+const tidy=o=>{const s={...EX(),...o};const old={prefer:'prefer',only:'only'}[s.grain]||'any';s.list=s.list.map(p=>({t:p.t,w:p.w,l:p.l,q:p.q,rs:p.rs??1,g:['any','prefer','only'].includes(p.g)?p.g:old}));if(!['taper','unsure','measured'].includes(s.other))s.other='taper';s.top=[0,1].map(i=>Array.isArray(s.top)&&Number(s.top[i])>0?s.top[i]:'');delete s.grain;delete s.rule0;delete s.rule;if(!MILLS[s.mill])s.mill=0;if(typeof s.loc==='string'&&s.loc.trim())s.loc=s.loc.slice(0,120);else delete s.loc;return s};
+const later=()=>{clearTimeout(tm);tm=setTimeout(calc,250)};
+$('mill').innerHTML=MILLS.map((m,i)=>`<option value="${i}">${m.n}</option>`).join('');
+F.forEach(f=>$(f).addEventListener('input',e=>{S[f]=e.target.value;later()}));
+$('place').addEventListener('input',e=>setPlace(e.target.value));$('here').hidden=!(window.LOGWEB&&navigator.geolocation);$('here').addEventListener('click',()=>locate());
+$('unit').addEventListener('change',e=>{S.unit=e.target.value;calc()});
+$('dress').addEventListener('change',e=>{S.dress=e.target.value;calc()});
+$('grain').addEventListener('change',e=>{S.list.forEach(p=>p.g=e.target.value);rows();calc()});
+$('mill').addEventListener('change',e=>{S.mill=+e.target.value;['kerf','maxd','maxw','maxh','maxl','low'].forEach(k=>S[k]=MILLS[S.mill][k]);show();calc()});
+$('rows').addEventListener('input',e=>{const d=e.target.dataset;if(d.c){S.list[d.i][d.c]=e.target.value;if(d.c==='g'){const gs=new Set(S.list.map(p=>p.g));$('grain').value=gs.size===1?[...gs][0]:'mixed'}later()}});
+$('rows').addEventListener('click',e=>{const x=e.target.dataset.x;if(x!==undefined&&S.list.length>1){gone=[+x,S.list.splice(x,1)[0]];$('undo').disabled=false;rows();calc()}});
+$('undo').addEventListener('click',()=>{if(gone){S.list.splice(gone[0],0,gone[1]);gone=null;$('undo').disabled=true;rows();calc()}});
+$('add').addEventListener('click',()=>{S.list.push({t:1,w:6,l:8,q:4,g:'any',rs:1});rows();calc()});
+// The next log is usually in the same pile, so the location stays.
+const anew=()=>{const l=S.loc;S=EX();if(l)S.loc=l;$('lname').value='';listing();gone=null;load(null,null);keep();$('undo').disabled=true;at=0;show();calc()};sure('reset','Lose unsaved work?',anew);
+$('prev').addEventListener('click',()=>{at--;draw()});$('next').addEventListener('click',()=>{at++;draw()});
+$('copy').addEventListener('click',()=>navigator.clipboard.writeText(res.txt).then(()=>$('cp').textContent='Copied.',()=>$('cp').textContent='Copying was refused by the browser.'));
+const start=d=>{let o=d&&d.list?d:null;if(!o)try{o=JSON.parse(localStorage.getItem(KEY))}catch(e){}S=tidy(o&&Array.isArray(o.list)&&o.list.length?o:{});$('lname').value=S.sname||'';load(...EK.map(k=>{try{const p=JSON.parse(localStorage.getItem(k));if(p&&/^data:image\/(jpeg|png);base64,[\w+/=]+$/.test(p.img)&&p.w>0&&p.h>0&&Array.isArray(p.marks)&&Array.isArray(p.edge))return fix(p,[o?.rule0??'',o?.rule??''])}catch(e){}return null}));keep();show();calc();connect();window.LOGWEB?.ready?.({S:()=>S,busy:()=>ENDS.some(Boolean),anew,locate,setPlace,sure,findPlace,code:plusCode,say})};
+if(window.claude?.hot?.ready)window.claude.hot.ready(start);else start(window.claude?.hot?.data);
+}
+</script></body></html>
