@@ -1,4 +1,4 @@
-# NeoCompactJr
+# NeoCompactJr Public Edition
 
 Early design of a lightweight panel-built camper based on the 1971-72 Compact Jr.
 
